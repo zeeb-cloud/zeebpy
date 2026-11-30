@@ -201,7 +201,7 @@ typing-inspection==0.4.5
     #   pydantic
 urllib3==2.8.0
     # via requests
-uv==0.13.9
+uv==0.13.10
     # via zeebpy (pyproject.toml)
 uvicorn==0.54.0
     # via zeebpy (pyproject.toml)
