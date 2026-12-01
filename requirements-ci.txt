@@ -54,7 +54,7 @@ execnet==2.1.2
     # via pytest-xdist
 fastapi==0.165.0
     # via zeebpy (pyproject.toml)
-filelock==4.3.1
+filelock==4.3.2
     # via cachecontrol
 greenlet==3.5.6
     # via zeebpy (pyproject.toml)
@@ -113,7 +113,7 @@ pip-audit==2.10.1
     # via zeebpy (pyproject.toml)
 pip-requirements-parser==32.0.1
     # via pip-audit
-platformdirs==4.14.8
+platformdirs==4.14.9
     # via pip-audit
 pluggy==1.7.0
     # via
