@@ -38,7 +38,7 @@ click==8.5.1
     # via uvicorn
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
-coverage==7.17.5
+coverage==7.18.0
     # via pytest-cov
 cryptography==50.0.2
     # via pyjwt
