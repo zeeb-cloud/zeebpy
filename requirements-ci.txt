@@ -42,7 +42,7 @@ coverage==7.18.0
     # via pytest-cov
 cryptography==50.0.2
     # via pyjwt
-cyclonedx-python-lib==11.13.0
+cyclonedx-python-lib==11.14.0
     # via pip-audit
 defusedxml==0.7.1
     # via py-serializable
