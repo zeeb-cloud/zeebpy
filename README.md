@@ -415,7 +415,7 @@ pip install -e ".[dev,sqlite]"
 pytest                                   # the whole suite (asyncio mode is auto)
 pytest --cov=zeeb_orm --cov=zeeb_api     # with coverage
 ruff check .                             # lint
-mypy zeeb_orm zeeb_api zeeb_agents       # advisory type check
+mypy zeeb_orm zeeb_api zeeb_agents zeeb_adapter  # advisory type check
 ```
 
 When you add or change a feature, update `docs/` in the same change. The guards

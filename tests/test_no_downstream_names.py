@@ -38,6 +38,7 @@ _SCANNED_DIRS = (
     "demo_blog",
     "docs",
     "tests",
+    "zeeb_adapter",
     "zeeb_agents",
     "zeeb_api",
     "zeeb_orm",

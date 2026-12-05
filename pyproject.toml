@@ -74,7 +74,7 @@ zeeb-manage = "zeeb_orm.cli.main:main"
 zeeb_api = "zeeb_api.auth.orm_models:provider"
 
 [tool.hatch.build.targets.wheel]
-packages = ["zeeb_orm", "zeeb_api", "zeeb_agents"]
+packages = ["zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter"]
 
 [tool.ruff]
 line-length = 100

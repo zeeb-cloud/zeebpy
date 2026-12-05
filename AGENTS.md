@@ -5,11 +5,12 @@ single agent guide: there is no vendor-specific copy to keep in sync.
 
 ## Project Overview
 
-zeebpy is a Django-like async framework in three packages, built and shipped together (`pyproject.toml`, hatchling):
+zeebpy is a Django-like async framework in four packages, built and shipped together (`pyproject.toml`, hatchling):
 
 - **zeeb_orm** — Django-style ORM wrapping SQLAlchemy 2.0 async + Alembic migrations
 - **zeeb_api** — DRF-style API layer (serializers, viewsets, routers, JWT auth, permissions) on FastAPI/Pydantic v2
 - **zeeb_agents** — ~130 async agent functions (`len(zeeb_agents.__all__)`: scaffolding, migrations, database, users, config, logs, deployment, introspection, the feature lifecycle), MCP-ready but with zero MCP dependency
+- **zeeb_adapter** — zeebpy's adapter for a host's framework port: `adapter.py` translates the port's neutral operations (entities, resources, functions, migrations, the project snapshot) into `zeeb_agents` calls; `shapes.py` mirrors the port's neutral shapes, held identical by the host's parity test (change both together). It imports no `zeeb*` package but zeebpy's own (`tests/test_zeeb_adapter.py`) and may use zeebpy's internals directly
 
 Everything is async-first: all ORM operations are `await`ed, viewset methods are `async def`, tests run under `pytest-asyncio` with `asyncio_mode = "auto"`.
 
@@ -21,7 +22,7 @@ pytest tests/test_orm.py -v             # single file
 pytest tests/test_orm.py::test_name     # single test
 pytest --cov=zeeb_orm --cov=zeeb_api    # coverage
 ruff check .                            # lint (line-length 100, rules E,F,I,N,W,UP)
-mypy zeeb_orm zeeb_api zeeb_agents      # type check (advisory — metaclass-heavy internals;
+mypy zeeb_orm zeeb_api zeeb_agents zeeb_adapter  # type check (advisory — metaclass-heavy internals;
                                         # CI fails if the count exceeds .mypy-baseline)
 ZEEB_TEST_DATABASE_URL=postgresql+asyncpg://user:pw@host/db \
   pytest tests/test_dialect_conformance.py   # the same ORM checks on a real Postgres/MySQL
