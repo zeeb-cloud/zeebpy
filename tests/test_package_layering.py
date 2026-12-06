@@ -1,4 +1,5 @@
-"""The three packages layer strictly: zeeb_api on zeeb_orm, zeeb_agents on both.
+"""The packages layer strictly: zeeb_api on zeeb_orm, zeeb_agents on both, and
+zeeb_adapter, a host's way in, on top of all three, imported by none of them.
 
 The ORM's migration tooling used to import zeeb_api's auth models by hand to
 put their tables in the model state. They now arrive through the ORM's model
@@ -77,3 +78,15 @@ def test_a_failing_provider_aborts_registration(tmp_path, monkeypatch):
     (tmp_path / "manage.py").write_text("")
     with pytest.raises(ModelRegistrationError, match="cannot build my tables"):
         _register_models(tmp_path)
+
+
+def test_no_framework_package_imports_the_adapter():
+    """The adapter is for a host; no layer below it, tooling included, may come to depend on it."""
+    problems = [
+        f"{path.relative_to(REPO).as_posix()} imports {module}"
+        for package in ("zeeb_orm", "zeeb_api", "zeeb_agents")
+        for path in sorted((REPO / package).rglob("*.py"))
+        for module in _imports(path)
+        if module.split(".")[0] == "zeeb_adapter"
+    ]
+    assert problems == []

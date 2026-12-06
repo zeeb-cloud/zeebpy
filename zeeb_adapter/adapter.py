@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import zeeb_agents
-from zeeb_agents._utils.code_gen import PAGINATION_ALIASES, VIEWSET_PERMISSIONS, pluralize
+from zeeb_agents._utils.code_gen import PAGINATION_ALIASES, VIEWSET_PERMISSIONS
 from zeeb_agents._utils.errors import AgentError
 from zeeb_agents._utils.project import load_project_settings
 from zeeb_agents.auth_scaffold import KNOWN_OAUTH_PROVIDERS
@@ -37,6 +37,7 @@ from zeeb_agents.feature_spec import (
     _transition_action_op,
 )
 from zeeb_agents.permissions_scaffold import _LOGIC_PRESETS
+from zeeb_orm.scaffold.naming import pluralize
 
 from .shapes import (
     NEUTRAL_FIELD_TYPES,
@@ -534,8 +535,8 @@ async def remove_app(name: str, project_root: Path | None = None) -> OpResult:
         result.warnings = [
             *result.warnings,
             *(
-                f"{path} was edited by hand, so it was left in place; it tests an app that no "
-                "longer exists."
+                f"{path} was edited by hand, so it was left in place; "
+                "it tests an app that no longer exists."
                 for path in data.get("kept") or []
                 if isinstance(path, str)
             ),
@@ -555,6 +556,7 @@ async def remove_app(name: str, project_root: Path | None = None) -> OpResult:
 async def define_entity(
     app: str, entity: dict[str, Any], project_root: Path | None = None
 ) -> OpResult:
+    """Create the model a neutral :class:`EntitySpec` describes; one that exists is ``skipped``."""
     spec = EntitySpec.model_validate(entity)
     existing = await _existing_models(project_root)
     native, problems, warnings = _compile_fields(spec.fields, app, [spec.name], existing)
@@ -576,6 +578,7 @@ async def define_entity(
 async def add_field(
     app: str, entity_name: str, field: dict[str, Any], project_root: Path | None = None
 ) -> OpResult:
+    """Add a neutral field (a relation included) and keep the entity's serializer in step."""
     spec = FieldSpec.model_validate(field)
     existing = await _existing_models(project_root)
     native, problems, _ = _compile_fields([spec], app, [entity_name], existing)
@@ -609,6 +612,7 @@ async def add_field(
 async def alter_field(
     app: str, entity_name: str, field: dict[str, Any], project_root: Path | None = None
 ) -> OpResult:
+    """Change a field to the neutral :class:`FieldSpec` given, under the same name."""
     spec = FieldSpec.model_validate(field)
     existing = await _existing_models(project_root)
     native, problems, _ = _compile_fields([spec], app, [entity_name], existing)
@@ -627,6 +631,7 @@ async def alter_field(
 async def remove_field(
     app: str, entity_name: str, field_name: str, project_root: Path | None = None
 ) -> OpResult:
+    """Remove a field and drop it from the serializer; a field already gone is ``absent``."""
     result = await _call(
         zeeb_agents.remove_field,
         app,
@@ -650,6 +655,7 @@ async def remove_field(
 
 
 async def remove_entity(app: str, entity_name: str, project_root: Path | None = None) -> OpResult:
+    """Delete the entity's model; one already gone is ``absent``."""
     return await _call(
         zeeb_agents.delete_model,
         app,
@@ -824,8 +830,9 @@ async def update_resource(
         # create_viewset writes. Say so rather than reporting a change that did
         # not happen.
         warnings.append(
-            f"Ownership on {app}.{entity_name} was not changed — zeebpy can only set it when the "
-            "endpoint is generated. Unexpose and expose the resource again to apply it."
+            f"Ownership on {app}.{entity_name} was not changed — "
+            "zeebpy can only set it when the endpoint is generated. "
+            "Unexpose and expose the resource again to apply it."
         )
 
     for field_name in spec.expose_fields:
@@ -867,8 +874,8 @@ async def update_resource(
             status="updated",
         )
         warnings.append(
-            f"FilterSet {_filterset_name(entity_name)} was written, but binding it to an existing "
-            "endpoint needs the endpoint regenerated."
+            f"FilterSet {_filterset_name(entity_name)} was written, "
+            "but binding it to an existing endpoint needs the endpoint regenerated."
         )
 
     transitions = list(spec.add_transitions)
@@ -981,6 +988,7 @@ async def rename_field(
 async def make_migrations_with_renames(
     name: str | None = None, project_root: Path | None = None
 ) -> OpResult:
+    """Autodetect a migration that renames the columns :func:`make_migrations` would drop."""
     result = await _call(
         zeeb_agents.make_migrations, name=name, project_root=project_root, accept_renames=True
     )
@@ -999,6 +1007,7 @@ async def make_migrations_with_renames(
 
 
 async def run_migrations(target: str | None = None, project_root: Path | None = None) -> OpResult:
+    """Apply the pending migrations, up to *target* if given; nothing pending is ``skipped``."""
     result = await _call(
         zeeb_agents.run_migrations, target=target, project_root=project_root, status="updated"
     )
@@ -1012,6 +1021,7 @@ async def run_migrations(target: str | None = None, project_root: Path | None = 
 
 
 async def check_code(paths: list[str] | None = None, project_root: Path | None = None) -> OpResult:
+    """Syntax-check and import the code (or *paths*); ``data["errors"]`` lists what failed."""
     result = await _call(zeeb_agents.check_code, paths, project_root=project_root, status="skipped")
     if result.success:
         data = result.data or {}
@@ -1136,9 +1146,8 @@ def _settings(root: Path) -> tuple[dict[str, Any], Problem | None]:
     # Not the loader's defaults either: they would read as the project's own.
     return {}, Problem(
         code="settings_unreadable",
-        message=f"The project's settings did not load ({error}); the API prefix, the user model "
-        "and the "
-        "resources' paths are unknown until they do.",
+        message=f"The project's settings did not load ({error}); "
+        "the API prefix, the user model and the resources' paths are unknown until they do.",
     )
 
 
@@ -1454,6 +1463,7 @@ async def remove_function(
     entity: str | None = None,
     project_root: Path | None = None,
 ) -> OpResult:
+    """Remove a function of any kind (hook, task, action, …); one already gone is ``absent``."""
     if kind == "hook":
         return await _call(
             zeeb_agents.delete_signal_receiver,
@@ -1589,6 +1599,7 @@ def _read_text_or_none(path: Path) -> str | None:
 
 
 async def run_tests(path: str | None = None, project_root: Path | None = None) -> OpResult:
+    """Run the project's tests, or those under *path*."""
     return await _call(zeeb_agents.run_tests, path, project_root=project_root, status="skipped")
 
 
@@ -1621,8 +1632,8 @@ async def configure_auth(auth: dict[str, Any], project_root: Path | None = None)
         configured = _settings(root)[0].get("AUTH_USER_MODEL")
         if configured:
             warnings.append(
-                f"AUTH_USER_MODEL is already {configured!r}; the declared user model was not "
-                "created."
+                f"AUTH_USER_MODEL is already {configured!r}; "
+                "the declared user model was not created."
             )
         else:
             status = await _call(zeeb_agents.get_migration_status, project_root=project_root)
@@ -1630,9 +1641,9 @@ async def configure_auth(auth: dict[str, Any], project_root: Path | None = None)
                 "user" in str(name).lower() for name in (status.data or {}).get("applied") or []
             ):
                 warnings.append(
-                    "Migrations for the built-in user model are already applied — swapping the "
-                    "user "
-                    "model now would need a manual data migration, so it was not created."
+                    "Migrations for the built-in user model are already applied — "
+                    "swapping the user model now would need a manual data migration, "
+                    "so it was not created."
                 )
             else:
                 parts["app"] = await create_app(model.app, project_root=project_root)
@@ -1708,6 +1719,7 @@ async def _create_user(user: UserSpec, project_root: Path | None) -> OpResult:
 
 
 async def create_user(user: dict[str, Any], project_root: Path | None = None) -> OpResult:
+    """Create a user from a neutral :class:`UserSpec`."""
     return await _create_user(UserSpec.model_validate(user), project_root)
 
 
@@ -1753,6 +1765,7 @@ async def list_users(
     offset: int = 0,
     project_root: Path | None = None,
 ) -> OpResult:
+    """List users a page at a time, or the one user *id* names (``absent`` if none)."""
     if id:
         result = await _call(
             zeeb_agents.get_user,
@@ -1772,6 +1785,7 @@ async def list_users(
 async def update_user(
     id: str, changes: dict[str, Any], project_root: Path | None = None
 ) -> OpResult:
+    """Change a user's fields and password; a user who is not there is ``absent``."""
     rest = {key: value for key, value in changes.items() if key != "password"}
     password = changes.get("password")
     result = OpResult(success=True, message="Nothing to change", status="skipped")
@@ -1809,6 +1823,7 @@ async def update_user(
 
 
 async def delete_user(id: str, project_root: Path | None = None) -> OpResult:
+    """Delete the user *id* names; one already gone is ``absent``."""
     return await _call(
         zeeb_agents.delete_user,
         await _user_key(id, project_root),
@@ -1824,6 +1839,7 @@ async def delete_user(id: str, project_root: Path | None = None) -> OpResult:
 
 
 async def get_settings(keys: list[str] | None = None, project_root: Path | None = None) -> OpResult:
+    """Read the project's settings, or only *keys*."""
     result = await _call(zeeb_agents.get_settings, project_root=project_root, status="skipped")
     if result.success and keys:
         settings = (result.data or {}).get("settings") or result.data or {}
@@ -1937,6 +1953,7 @@ async def configure_cors(
     credentials: bool = True,
     project_root: Path | None = None,
 ) -> OpResult:
+    """Set the origins, methods and headers cross-origin requests may use."""
     return await _call(
         zeeb_agents.configure_cors,
         list(origins),
@@ -1953,6 +1970,7 @@ async def configure_api(
     versioning: dict[str, Any] | None = None,
     project_root: Path | None = None,
 ) -> OpResult:
+    """Configure throttling and versioning; the parts not given stay as they are."""
     parts: dict[str, OpResult] = {}
     if throttling is not None:
         parts["throttling"] = await _call(
@@ -2040,6 +2058,7 @@ async def generate_dockerfile(project_root: Path | None = None) -> OpResult:
 
 
 async def generate_requirements(project_root: Path | None = None) -> OpResult:
+    """Write the project's ``requirements.txt`` from the installed packages (``pip freeze``)."""
     return await _call(
         zeeb_agents.generate_requirements, project_root=project_root, status="updated"
     )
@@ -2070,6 +2089,7 @@ async def generate_seed_script(
     count: int = 5,
     project_root: Path | None = None,
 ) -> OpResult:
+    """Write ``apps/<app>/seed.py`` and say how to run it (``data["run_argv"]``)."""
     output = f"apps/{app}/seed.py"
     result = await _call(
         zeeb_agents.generate_seed_script,
@@ -2353,8 +2373,8 @@ async def rollback_migrations(
     if not unapply:
         return OpResult(
             success=True,
-            message=f"Nothing to roll back: no migration after {resolved} is "
-            f"applied{scope['note']}",
+            message="Nothing to roll back: "
+            f"no migration after {resolved} is applied{scope['note']}",
             status="absent",
             data=RollbackData(target=resolved, unapplied=[]).model_dump(),
         )
@@ -2370,12 +2390,12 @@ async def rollback_migrations(
         # zeebpy refuses these too, before touching anything; saying so here
         # names the operation instead of an exception type.
         return _fail(
-            f"Cannot roll back to {resolved}: {'; '.join(blocked)} cannot be reversed. Nothing "
-            "was unapplied.",
+            f"Cannot roll back to {resolved}: {'; '.join(blocked)} cannot be reversed. "
+            "Nothing was unapplied.",
             "migration_irreversible",
             [
-                "Give the operation a reverse (reverse_sql / reverse_code, or a noop) by "
-                "editing the migration file."
+                "Give the operation a reverse (reverse_sql / reverse_code, or a noop) "
+                "by editing the migration file."
             ],
             target=resolved,
             irreversible=blocked,

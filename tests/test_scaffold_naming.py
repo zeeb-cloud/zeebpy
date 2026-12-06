@@ -4,6 +4,9 @@ A wrong guess here does not stay cosmetic: the singular form becomes a class
 name and half of a table name, and the plural becomes the URL a client calls.
 """
 
+import tomllib
+from pathlib import Path
+
 import pytest
 
 from zeeb_agents._utils import code_gen
@@ -76,3 +79,11 @@ def test_singularize_only_strips_what_it_recognizes(word, expected):
 def test_the_app_name_yields_a_usable_model_name(app_name, expected_model):
     """This is the expression startapp uses to name its example model."""
     assert to_class_name(singularize(app_name)) == expected_model
+
+
+def test_no_project_may_shadow_a_package_zeebpy_ships():
+    """A project named after a package zeebpy ships would sit first on ``sys.path``, hiding it."""
+    pyproject = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())
+    shipped = set(pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"])
+    assert shipped <= naming.FRAMEWORK_PACKAGES
+    assert all(naming.project_name_problem(package) for package in shipped)

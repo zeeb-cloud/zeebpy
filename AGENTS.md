@@ -162,10 +162,12 @@ Projects and tools built on zeebpy may install it straight from this repository'
 `main` branch, with no release in between, so a push to `main` is a release. Run this
 suite before pushing. The `zeeb_agents` contract rules above are what keep downstream
 callers safe: never rename or remove a function or a `data` key, and only append new
-optional parameters. `tests/test_agents_contract_snapshot.py` enforces them against a
-golden file, `tests/contract/zeeb_agents.json`; after an additive change refresh it with
-`ZEEB_UPDATE_CONTRACT=1 pytest tests/test_agents_contract_snapshot.py` (it refuses while
-anything was removed, renamed or reordered).
+optional parameters. The same rules hold for `zeeb_adapter`'s operations and the names
+its shapes export. `tests/test_agents_contract_snapshot.py` enforces them against golden
+files, `tests/contract/zeeb_agents.json` and `tests/contract/zeeb_adapter.json`; after an
+additive change refresh them with `ZEEB_UPDATE_CONTRACT=1 pytest
+tests/test_agents_contract_snapshot.py` (it refuses while anything was removed, renamed or
+reordered). The adapter is documented in `docs/cli/adapter.md`.
 
 Documentation describes zeebpy on its own terms: never name a product built on it
 (`tests/test_no_downstream_names.py`).

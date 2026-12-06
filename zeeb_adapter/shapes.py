@@ -374,6 +374,7 @@ class FunctionSpec(BaseModel):
         return self
 
     def options(self) -> dict[str, Any]:
+        """Framework-specific passthrough keys (everything not declared here)."""
         return dict(self.model_extra or {})
 
 
@@ -431,6 +432,7 @@ class ResourceSpec(BaseModel):
 
     @property
     def read_only(self) -> bool:
+        """Whether the resource serves reads only (``list`` and ``retrieve``)."""
         return set(self.operations) <= {"list", "retrieve"}
 
 
@@ -556,6 +558,7 @@ class OpResult(BaseModel):
 
     @property
     def changed(self) -> bool:
+        """Whether the operation succeeded and changed something."""
         return self.success and self.status not in OP_STATUSES_UNCHANGED
 
 
@@ -734,14 +737,17 @@ class MigrationState(BaseModel):
 
     @property
     def applied(self) -> list[str]:
+        """The applied migrations' names, in order."""
         return [m.name for m in self.migrations if m.applied]
 
     @property
     def pending(self) -> list[str]:
+        """The unapplied migrations' names, in order."""
         return [m.name for m in self.migrations if not m.applied]
 
     @property
     def pending_count(self) -> int:
+        """How many migrations are unapplied."""
         return len(self.pending)
 
 
@@ -792,12 +798,14 @@ class ProjectSnapshot(BaseModel):
     api_prefix: str = ""
 
     def entity(self, name: str, app: str | None = None) -> EntitySnapshot | None:
+        """The entity called *name* (in *app*, when given), or ``None``."""
         for entity in self.entities:
             if entity.name == name and (app is None or entity.app == app):
                 return entity
         return None
 
     def resource(self, entity: str, app: str | None = None) -> ResourceSnapshot | None:
+        """The resource that exposes *entity* (in *app*, when given), or ``None``."""
         for resource in self.resources:
             if resource.entity == entity and (app is None or resource.app == app):
                 return resource
