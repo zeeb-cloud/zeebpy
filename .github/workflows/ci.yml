@@ -37,7 +37,7 @@ jobs:
       # only go down: lower .mypy-baseline when you fix some.
       - name: mypy findings do not grow
         run: |
-          found=$(mypy zeeb_orm zeeb_api zeeb_agents | tail -1 | grep -oE '^Found [0-9]+' | grep -oE '[0-9]+' || echo 0)
+          found=$(mypy zeeb_orm zeeb_api zeeb_agents zeeb_adapter | tail -1 | grep -oE '^Found [0-9]+' | grep -oE '[0-9]+' || echo 0)
           baseline=$(cat .mypy-baseline)
           echo "mypy: $found findings (baseline $baseline)"
           test "$found" -le "$baseline"

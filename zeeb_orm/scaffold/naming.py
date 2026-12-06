@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 #: zeebpy's own top-level packages.
-FRAMEWORK_PACKAGES = frozenset({"zeeb_orm", "zeeb_api", "zeeb_agents"})
+FRAMEWORK_PACKAGES = frozenset({"zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter"})
 
 #: Import names of zeebpy's runtime dependencies (and theirs, and the database
 #: drivers and test tools a generated project uses). A project package with

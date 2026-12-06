@@ -105,6 +105,7 @@ through `.env` — see [Settings](configuration/settings.md).
 ### CLI & Tools
 - [Commands](cli/commands.md) - Management commands
 - [Agent Functions](cli/agents.md) - Importable async functions for scaffolding, project management and operations
+- [Framework Port Adapter](cli/adapter.md) - Drive a project through a host's neutral framework port
 
 ### Configuration
 - [Settings](configuration/settings.md) - Project configuration

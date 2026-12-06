@@ -60,7 +60,7 @@ _WALK = r"""
 import importlib, inspect, json, pkgutil
 
 def modules():
-    for root in ("zeeb_orm", "zeeb_api", "zeeb_agents"):
+    for root in ("zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter"):
         package = importlib.import_module(root)
         yield package
         for info in pkgutil.walk_packages(package.__path__, root + "."):

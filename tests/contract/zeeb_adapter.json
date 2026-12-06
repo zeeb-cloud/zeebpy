@@ -1,0 +1,663 @@
+{
+ "add_field": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "field",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "alter_field": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "field",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "check_code": {
+  "data_keys": [],
+  "params": [
+   [
+    "paths",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "check_production_readiness": {
+  "data_keys": [],
+  "params": [
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "configure_api": {
+  "data_keys": [],
+  "params": [
+   [
+    "throttling",
+    true
+   ],
+   [
+    "versioning",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "configure_auth": {
+  "data_keys": [],
+  "params": [
+   [
+    "auth",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "configure_cors": {
+  "data_keys": [],
+  "params": [
+   [
+    "origins",
+    false
+   ],
+   [
+    "methods",
+    true
+   ],
+   [
+    "headers",
+    true
+   ],
+   [
+    "credentials",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "create_app": {
+  "data_keys": [],
+  "params": [
+   [
+    "name",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "create_user": {
+  "data_keys": [],
+  "params": [
+   [
+    "user",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "define_entity": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "define_function": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "function",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "delete_user": {
+  "data_keys": [],
+  "params": [
+   [
+    "id",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "describe_project": {
+  "data_keys": [],
+  "params": [
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "expose_resource": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "resource",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "generate_dockerfile": {
+  "data_keys": [],
+  "params": [
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "generate_requirements": {
+  "data_keys": [],
+  "params": [
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "generate_seed_script": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entities",
+    true
+   ],
+   [
+    "count",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "generate_tests": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "resources",
+    false
+   ],
+   [
+    "filename",
+    true
+   ],
+   [
+    "overwrite",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "get_settings": {
+  "data_keys": [],
+  "params": [
+   [
+    "keys",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "list_users": {
+  "data_keys": [],
+  "params": [
+   [
+    "id",
+    true
+   ],
+   [
+    "limit",
+    true
+   ],
+   [
+    "offset",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "make_migrations": {
+  "data_keys": [],
+  "params": [
+   [
+    "name",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "make_migrations_with_renames": {
+  "data_keys": [],
+  "params": [
+   [
+    "name",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "plan_rollback": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    true
+   ],
+   [
+    "target",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "read_logs": {
+  "data_keys": [],
+  "params": [
+   [
+    "lines",
+    true
+   ],
+   [
+    "level",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "remove_app": {
+  "data_keys": [],
+  "params": [
+   [
+    "name",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "remove_entity": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "remove_field": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "field_name",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "remove_function": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "name",
+    false
+   ],
+   [
+    "kind",
+    false
+   ],
+   [
+    "entity",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "rename_field": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "old_name",
+    false
+   ],
+   [
+    "new_name",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "rollback_migrations": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    true
+   ],
+   [
+    "target",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "run_migrations": {
+  "data_keys": [],
+  "params": [
+   [
+    "target",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "run_tests": {
+  "data_keys": [],
+  "params": [
+   [
+    "path",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "set_setting": {
+  "data_keys": [],
+  "params": [
+   [
+    "key",
+    false
+   ],
+   [
+    "value",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "shapes.ACTORS": {},
+ "shapes.AUTHENTICATION_MODES": {},
+ "shapes.AppSnapshot": {},
+ "shapes.AuthProviderSpec": {},
+ "shapes.AuthSpec": {},
+ "shapes.AuthState": {},
+ "shapes.CodeDiagnostic": {},
+ "shapes.EntitySnapshot": {},
+ "shapes.EntitySpec": {},
+ "shapes.FUNCTION_KINDS": {},
+ "shapes.FieldSnapshot": {},
+ "shapes.FieldSpec": {},
+ "shapes.FunctionSnapshot": {},
+ "shapes.FunctionSpec": {},
+ "shapes.HOOK_TRIGGERS": {},
+ "shapes.HTTP_METHODS": {},
+ "shapes.MigrationData": {},
+ "shapes.MigrationEntry": {},
+ "shapes.MigrationState": {},
+ "shapes.NEUTRAL_FIELD_TYPES": {},
+ "shapes.NEUTRAL_FIELD_TYPE_ALIASES": {},
+ "shapes.OP_STATUSES": {},
+ "shapes.OP_STATUSES_UNCHANGED": {},
+ "shapes.OpResult": {},
+ "shapes.OwnershipSpec": {},
+ "shapes.Problem": {},
+ "shapes.ProjectSnapshot": {},
+ "shapes.RELATION_CARDINALITIES": {},
+ "shapes.RESOURCE_OPERATIONS": {},
+ "shapes.RESOURCE_OPERATION_ALIASES": {},
+ "shapes.RULE_LOGIC_PRESETS": {},
+ "shapes.ResourceChanges": {},
+ "shapes.ResourceSnapshot": {},
+ "shapes.ResourceSpec": {},
+ "shapes.RollbackData": {},
+ "shapes.RollbackDrop": {},
+ "shapes.RollbackPlan": {},
+ "shapes.RollbackStep": {},
+ "shapes.TestReport": {},
+ "shapes.TransitionSpec": {},
+ "shapes.UserModelSpec": {},
+ "shapes.UserSpec": {},
+ "shapes.Vocabulary": {},
+ "shapes.WorkflowSpec": {},
+ "squash_migrations": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "start",
+    true
+   ],
+   [
+    "end",
+    true
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "unexpose_resource": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "update_resource": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "changes",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
+ "update_user": {
+  "data_keys": [],
+  "params": [
+   [
+    "id",
+    false
+   ],
+   [
+    "changes",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ }
+}
