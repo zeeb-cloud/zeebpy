@@ -414,11 +414,82 @@ def _scope_reads(resource: ResourceSpec | ResourceChanges) -> bool:
     ownership = resource.ownership
     if ownership is None:
         return False
-    if ownership.scope_reads is not None:
-        return ownership.scope_reads
-    # Undeclared: hide other people's rows on a private resource, leave a
-    # publicly readable one alone — scoping reads there would contradict it.
-    return resource.authentication == "required"
+    # Undeclared: hide other people's rows, whatever the authentication mode
+    # (the compiler resolves it the same way; this covers a caller that did not).
+    return True if ownership.scope_reads is None else ownership.scope_reads
+
+
+#: The classes ownership puts beside (or in place of) an authentication mode's
+#: class: ``IsOwner``, ``IsOwnerOrReadOnly``.
+_OWNER_PERMISSIONS: frozenset[str] = frozenset(
+    name for names in _OWNERSHIP_PERMISSIONS.values() for name in names
+) - frozenset(AUTHENTICATION_MAP.values())
+#: The ``perform_create`` line ``create_viewset(owner_field=...)`` writes: the
+#: owner stamped server-side, which only an owned endpoint has.
+_OWNER_STAMP_RE = re.compile(r"""validated_data\[\s*["']\w+_id["']\s*\]\s*=\s*user\.id""")
+
+
+def _current_access(root: Path, app: str, entity_name: str) -> tuple[list[str], bool]:
+    """The permission classes *entity_name*'s endpoint has now, and whether it is owned."""
+    if not (app.isidentifier() and entity_name.isidentifier()):
+        return [], False  # zeeb_agents refuses the call itself
+    body = _Sources(root).viewset(app, entity_name)
+    match = _PERMISSION_RE.search(body)
+    current = (
+        [part.strip().split(".")[-1] for part in match.group(1).split(",") if part.strip()]
+        if match
+        else []
+    )
+    owned = bool(_OWNER_PERMISSIONS & set(current)) or _OWNER_STAMP_RE.search(body) is not None
+    return current, owned
+
+
+def _mode_classes(mode: str | None, *, owned: bool) -> list[str]:
+    """The classes an authentication mode resolves to on an owned or an unowned endpoint."""
+    if mode is None:
+        return []
+    return list(_OWNERSHIP_PERMISSIONS[mode]) if owned else [AUTHENTICATION_MAP[mode]]
+
+
+def _current_mode(current: list[str], *, owned: bool) -> str | None:
+    """The authentication mode whose classes *current* starts with, if one's do."""
+    for mode in AUTHENTICATION_MAP:
+        classes = _mode_classes(mode, owned=owned)
+        if current[: len(classes)] == classes:
+            return mode
+    return None
+
+
+def _changed_permission(
+    spec: ResourceChanges, current: list[str], *, owned: bool
+) -> str | list[str] | None:
+    """The permission classes *spec* leaves an exposed endpoint with; ``None`` when it changes none.
+
+    ``update_viewset`` replaces ``permission_classes`` whole, while a
+    ``ResourceChanges`` field left ``None`` means "leave as is". So what the
+    change does not name is read off the endpoint's *current* classes: its
+    authentication mode, the permissions declared on top of it, and its
+    ownership. Resolving the change alone turned ``set_authentication`` on an
+    owned endpoint into a plain mode — ``IsOwnerOrReadOnly`` became
+    ``AllowAny`` or ``IsAuthenticated``, letting anyone change or delete every
+    row — and ``set_permissions`` into the named classes alone, without the
+    authentication requirement or the ownership check.
+    """
+    if spec.authentication is None and spec.permissions is None:
+        return None
+    owned = owned or spec.ownership is not None
+    now = _current_mode(current, owned=owned)
+    # An owned endpoint whose mode cannot be read back keeps the strictest one.
+    mode = spec.authentication or now or ("required" if owned else None)
+    if spec.permissions is not None:
+        declared = list(spec.permissions)
+    else:
+        declared = current[len(_mode_classes(now, owned=owned)) :] if now else list(current)
+    resolved = _mode_classes(mode, owned=owned)
+    resolved.extend(name for name in dict.fromkeys(declared) if name not in resolved)
+    if not resolved:
+        return None
+    return resolved[0] if len(resolved) == 1 else resolved
 
 
 def _filterset_name(entity_name: str) -> str:
@@ -804,7 +875,10 @@ async def update_resource(
     warnings: list[str] = []
 
     viewset_kwargs: dict[str, Any] = {}
-    permission = _resource_permission(spec, owned=spec.ownership is not None)
+    current, owned = _current_access(
+        Path(project_root) if project_root else Path.cwd(), app, entity_name
+    )
+    permission = _changed_permission(spec, current, owned=owned)
     if permission is not None:
         viewset_kwargs["permission"] = permission
     if spec.search_fields is not None:

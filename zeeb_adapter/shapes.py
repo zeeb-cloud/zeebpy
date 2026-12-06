@@ -283,8 +283,8 @@ class OwnershipSpec(BaseModel):
     """Per-row ownership: which field holds the owner and whether reads are scoped."""
 
     field: str = "owner"
-    #: ``None`` means "decide from authentication": scope reads on a private
-    #: resource, leave them open on a publicly readable one.
+    #: ``None`` means scoped: list and retrieve return only the caller's rows.
+    #: ``False`` (owner-write, everyone-read, e.g. blog posts) must be explicit.
     scope_reads: bool | None = None
 
 
