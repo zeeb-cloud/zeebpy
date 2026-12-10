@@ -366,7 +366,7 @@ The shell:
 ## Inspection Commands
 
 These read the live project rather than a checked-in inventory, so they cannot
-be out of date. All three accept `--json`.
+be out of date. All four accept `--json`.
 
 ### showurls
 
@@ -442,11 +442,48 @@ For a frontend on a preview URL that changes per build, set
 `CORS_ALLOW_ORIGIN_REGEX` rather than listing every deployment — see
 [Settings](../configuration/settings.md).
 
+### generate-client
+
+A typed TypeScript client for the project's API: one self-contained `.ts` file,
+generated from the live OpenAPI schema, with no runtime dependency but `fetch`.
+
+```bash
+python manage.py generate-client                          # print it
+python manage.py generate-client --out web/src/api.ts     # write it
+python manage.py generate-client --out web/src/api.ts --check   # CI: fail on drift
+python manage.py generate-client --out web/src/api.ts --include-prefix /api/v1 \
+    --exclude-prefix /api/v1/internal
+python manage.py generate-client --schema openapi.json --out web/src/api.ts
+```
+
+| Option | Meaning |
+|---|---|
+| `--out PATH` | Write the client to this file (parent directories are created). Without it the source goes to stdout. An unchanged file is not rewritten. |
+| `--schema FILE` | Read the OpenAPI schema from a JSON file instead of building the app. Needs no project, settings or database. |
+| `--include-prefix PREFIX` | Keep only operations whose path starts with `PREFIX`, by whole segment (`/api/v1` does not match `/api/v10`). Repeatable. |
+| `--exclude-prefix PREFIX` | Leave out operations whose path starts with `PREFIX`. Repeatable. |
+| `--check` | Write nothing; exit 1 if the file at `--out` differs from what would be generated. Needs `--out`. |
+| `--json` | Print the envelope. Without `--out`, `data.source` holds the client. |
+
+By default the app is built in-process, exactly as `frontend-brief` builds it,
+and its `app.openapi()` is read. Methods are named after the route: the
+endpoint function's name in camelCase (`list_devices` → `listDevices`), and for
+a `DefaultRouter` viewset `postsList`, `postsCreate`, `postsQuery`,
+`postsRetrieve`, `postsUpdate`, `postsPartialUpdate`, `postsDestroy`. Output is
+deterministic, so the file can be committed and checked.
+
+A failed `--check` reports `error_code: invalid_input` (or `file_not_found` when
+the file is missing), the first lines of the diff in `data.diff`, and the exact
+command that regenerates the file as `next_command`.
+
+What the generated file contains and how to use it from a frontend:
+[TypeScript Client](typescript-client.md).
+
 ## JSON Output
 
 `check`, `inspect`, `showurls`, `showmigrations`, `makemigrations`, `migrate`,
-`startproject`, `startapp` and `frontend-brief` accept `--json`. They then print
-**exactly one** object on stdout:
+`startproject`, `startapp`, `frontend-brief` and `generate-client`
+accept `--json`. They then print **exactly one** object on stdout:
 
 ```json
 {"success": false,

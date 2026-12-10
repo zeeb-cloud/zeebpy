@@ -52,7 +52,8 @@ CLI entry points (both map to `zeeb_orm.cli.main:main`):
 zeeb startproject <name>
 zeeb-manage startapp <name> [--model <Name>] | init | makemigrations | migrate |
             showmigrations | squashmigrations | showurls | inspect |
-            frontend-brief | createsuperuser | check | shell | runserver
+            frontend-brief | generate-client | createsuperuser | check | shell |
+            runserver
 ```
 
 `zeeb_orm/cli/main.py` owns `build_parser()` and the `COMMANDS` tuple — the
