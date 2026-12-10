@@ -104,6 +104,7 @@ through `.env` — see [Settings](configuration/settings.md).
 
 ### CLI & Tools
 - [Commands](cli/commands.md) - Management commands
+- [TypeScript Client](cli/typescript-client.md) - A typed `fetch` client generated from the API schema
 - [Agent Functions](cli/agents.md) - Importable async functions for scaffolding, project management and operations
 - [Framework Port Adapter](cli/adapter.md) - Drive a project through a host's neutral framework port
 

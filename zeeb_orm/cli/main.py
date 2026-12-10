@@ -20,6 +20,7 @@ Commands:
     showurls                List every served route
     inspect                 Report the project's live structure as JSON
     frontend-brief          Emit an integration brief for a frontend
+    generate-client         Generate a typed TypeScript client from the API schema
     createsuperuser         Create a superuser account
     check                   Check project configuration
     shell                   Start interactive Python shell
@@ -47,6 +48,7 @@ COMMANDS: tuple[str, ...] = (
     "showurls",
     "inspect",
     "frontend-brief",
+    "generate-client",
     "shell",
     "runserver",
     "createsuperuser",
@@ -67,6 +69,7 @@ JSON_COMMANDS: frozenset[str] = frozenset(
         "showurls",
         "inspect",
         "frontend-brief",
+        "generate-client",
         "check",
     }
 )
@@ -230,6 +233,51 @@ def build_parser(prog_name: str = "zeeb-manage") -> argparse.ArgumentParser:
         help="Emit an integration brief to hand to a frontend or an AI app builder",
     )
 
+    # generate-client
+    sp_client = subparsers.add_parser(
+        "generate-client",
+        parents=[json_flag],
+        help="Generate a typed TypeScript API client from the project's OpenAPI schema",
+    )
+    sp_client.add_argument(
+        "--out",
+        "-o",
+        metavar="PATH",
+        help="Write the client to this .ts file (default: print it to stdout).",
+    )
+    sp_client.add_argument(
+        "--schema",
+        metavar="FILE",
+        help=(
+            "Read the OpenAPI schema from this JSON file instead of building the "
+            "project's app (no project needed)."
+        ),
+    )
+    sp_client.add_argument(
+        "--include-prefix",
+        dest="include_prefixes",
+        action="append",
+        default=[],
+        metavar="PREFIX",
+        help="Only operations whose path starts with PREFIX (repeatable).",
+    )
+    sp_client.add_argument(
+        "--exclude-prefix",
+        dest="exclude_prefixes",
+        action="append",
+        default=[],
+        metavar="PREFIX",
+        help="Leave out operations whose path starts with PREFIX (repeatable).",
+    )
+    sp_client.add_argument(
+        "--check",
+        action="store_true",
+        help=(
+            "Write nothing; exit with status 1 if the file at --out differs from "
+            "what would be generated. Useful in CI."
+        ),
+    )
+
     # shell
     sp_shell = subparsers.add_parser("shell", help="Start interactive Python shell")
     sp_shell.add_argument("--ipython", "-i", action="store_true", help="Use IPython if available")
@@ -346,6 +394,13 @@ def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser, as_json
     elif args.command == "frontend-brief":
         from zeeb_orm.cli.commands.inspect import run_frontend_brief
         return run_frontend_brief(json_output=as_json)
+
+    elif args.command == "generate-client":
+        from zeeb_orm.cli.commands.generate_client import run_generate_client
+        return run_generate_client(
+            args.out, args.schema, args.include_prefixes, args.exclude_prefixes,
+            args.check, json_output=as_json,
+        )
 
     elif args.command == "shell":
         from zeeb_orm.cli.commands.shell import run_shell
