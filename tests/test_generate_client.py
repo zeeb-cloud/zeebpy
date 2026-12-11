@@ -561,8 +561,10 @@ def _plain_app():
     ):
         return []
 
+    # No `-> None`: FastAPI 0.100 (our floor) reads it as a response model and
+    # refuses a 204 route with one (the `lowest` CI job runs the 0.100 floor).
     @admin.delete("/{device_id}", status_code=204)
-    async def revoke_device(device_id: str) -> None:
+    async def revoke_device(device_id: str):
         raise HTTPException(status_code=404, detail="missing")
 
     @admin.get("/{device_id}/config", response_class=Response,
