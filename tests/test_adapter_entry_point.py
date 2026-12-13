@@ -14,8 +14,14 @@ def test_the_adapter_module_is_advertised():
     assert len(found) == 1
     module = found[0].load()
     assert module.__name__ == "zeeb_adapter.adapter"
-    # The snapshot lists the operations and, under "shapes.", the shapes.
-    operations = [k for k in json.loads(SNAPSHOT.read_text()) if not k.startswith("shapes.")]
+    # An operation's snapshot entry is {"data_keys": [...], "params": [...]};
+    # the "shapes.*" entries describe shapes and have a different layout.
+    snapshot = json.loads(SNAPSHOT.read_text())
+    operations = [
+        name
+        for name, entry in snapshot.items()
+        if isinstance(entry, dict) and set(entry) == {"data_keys", "params"}
+    ]
     assert operations
     for name in operations:
         assert inspect.iscoroutinefunction(getattr(module, name)), name

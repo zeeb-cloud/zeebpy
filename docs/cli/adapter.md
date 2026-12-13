@@ -16,6 +16,9 @@ It has two modules:
 - `zeeb_adapter.shapes` holds the shapes: pydantic models and vocabulary
   constants for what crosses the port.
 
+The package imports nothing outside zeebpy and its dependencies, so it runs
+wherever a zeebpy project runs. No other zeebpy package imports it.
+
 ## Finding the adapter
 
 The distribution advertises the adapter module in the entry-point group
@@ -23,9 +26,6 @@ The distribution advertises the adapter module in the entry-point group
 its value is the module path `zeeb_adapter.adapter`. A host looks the adapter
 up with `importlib.metadata.entry_points(group="framework_port.adapters")` and
 `load()`s the module; every operation is an `async def` on it.
-
-The package imports nothing outside zeebpy and its dependencies, so it runs
-wherever a zeebpy project runs. No other zeebpy package imports it.
 
 ## Calling an operation
 
