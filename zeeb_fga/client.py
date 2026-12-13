@@ -407,18 +407,23 @@ class FGAClient:
 
         A user type is ``"user"`` or a userset type such as ``"team#member"``.
         Results come back as ``"user:<id>"``, ``"team:<id>#member"`` and, for a
-        public grant, ``"user:*"``.
+        public grant, ``"user:*"``. OpenFGA takes one user type per request,
+        so each type is its own request, sent concurrently under one cap.
         """
         object_type, object_id = _split_object(object)
-        request = ClientListUsersRequest(
-            object=FgaObject(type=object_type, id=object_id),
-            relation=relation,
-            user_filters=[_user_filter(t) for t in user_types],
-        )
+        requests = [
+            ClientListUsersRequest(
+                object=FgaObject(type=object_type, id=object_id),
+                relation=relation,
+                user_filters=[_user_filter(user_type)],
+            )
+            for user_type in dict.fromkeys(user_types)
+        ]
 
         async def run(sdk: Any) -> list[str]:
-            response = await sdk.list_users(request)
-            return [u for u in (_user_string(x) for x in response.users or ()) if u]
+            responses = await asyncio.gather(*(sdk.list_users(r) for r in requests))
+            users = (_user_string(u) for response in responses for u in response.users or ())
+            return list(dict.fromkeys(u for u in users if u))
 
         return await self._call(run)
 

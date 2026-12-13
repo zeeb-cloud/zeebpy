@@ -134,3 +134,28 @@ jobs:
       - run: pytest tests/test_dialect_conformance.py -v
         env:
           ZEEB_TEST_DATABASE_URL: ${{ matrix.url }}
+      # zeeb_fga against a real OpenFGA server (in memory, preshared key),
+      # pinned by digest. Once is enough: it does not depend on the database.
+      - name: Start OpenFGA
+        if: matrix.database == 'postgres'
+        run: |
+          docker run -d --name openfga -p 127.0.0.1:18080:8080 \
+            openfga/openfga:v1.23.1@sha256:f13741663ffebe9ad606fe9f6ed8b38120f55555cf91cdc6e7f322f642517f54 \
+            run --datastore-engine memory --authn-method preshared --authn-preshared-keys ci-key
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:18080/healthz && exit 0
+            sleep 1
+          done
+          docker logs openfga
+          exit 1
+      - name: zeeb_fga against OpenFGA
+        if: matrix.database == 'postgres'
+        shell: bash
+        run: |
+          set -o pipefail
+          pytest tests/test_fga_real_server.py -v -rs | tee "$RUNNER_TEMP/fga.txt"
+          # A skip here means the server was not found: fail rather than pass on nothing.
+          ! grep -q SKIPPED "$RUNNER_TEMP/fga.txt"
+        env:
+          ZEEB_TEST_OPENFGA_URL: http://127.0.0.1:18080
+          ZEEB_TEST_OPENFGA_KEY: ci-key

@@ -118,3 +118,59 @@ default timeout (300 s) and its retries both happen inside that cap. With no
 
 Nothing about access is cached: every `check` asks the server. Only the store
 id is kept, because it is configuration.
+
+## Testing
+
+`zeeb_fga.testing` has a fake for unit tests and a real store for integration
+tests. Neither starts a server: zeebpy has no Docker fixtures.
+
+### `RecordingFGA`
+
+A stand-in with the methods of `FGAClient`. Checks are answered from an
+allow-set; every call is recorded in `calls`, every written tuple in
+`tuples`. It evaluates no model: a written tuple does not make a check pass,
+only `allow()` does. What the model means is tested with OpenFGA's
+`fga model test`, not re-implemented in Python.
+
+```python
+from zeeb_fga.testing import RecordingFGA
+
+fga = RecordingFGA()
+fga.allow("user:42", "editor", "document:7")   # one triple
+fga.allow_all()                                # or every check
+fga.fail_with("unreachable")                   # every call raises FGAUnavailable
+fga.fail_with(None)                            # and back
+
+app.state.fga = fga
+...
+assert ("check", "user:42", "editor", "document:7") in fga.calls
+```
+
+Its `write` keeps the server's rules: at most 100 tuples, a duplicate write
+or a missing delete refused unless `on_duplicate`/`on_missing` is `ignore`,
+and nothing of a refused write applied.
+
+### `temporary_store` and `requires_openfga`
+
+```python
+from zeeb_fga.testing import requires_openfga, temporary_store
+
+pytestmark = requires_openfga()   # skipped unless ZEEB_TEST_OPENFGA_URL is set
+
+async def test_viewer_can_read():
+    async with temporary_store(MODEL_JSON) as fga:   # a uniquely named store
+        await fga.write([TupleKey("user:1", "viewer", "document:1")])
+        assert await fga.check("user:1", "viewer", "document:1")
+```
+
+`temporary_store` creates a store with a unique name on the server
+`TEST_OPENFGA_URL_ENV` (`ZEEB_TEST_OPENFGA_URL`) names, with the preshared
+key in `TEST_OPENFGA_KEY_ENV` (`ZEEB_TEST_OPENFGA_KEY`), writes the model,
+yields a client and deletes the store. Each test has a store of its own, so
+test files can run in parallel. Start the server yourself:
+
+```bash
+docker run --rm -d -p 127.0.0.1:18080:8080 openfga/openfga:v1.23.1 \
+    run --authn-method=preshared --authn-preshared-keys=test-key
+ZEEB_TEST_OPENFGA_URL=http://127.0.0.1:18080 ZEEB_TEST_OPENFGA_KEY=test-key pytest
+```

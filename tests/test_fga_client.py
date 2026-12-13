@@ -372,19 +372,14 @@ async def test_list_objects_and_list_users(stub, make_client):
     stub.on(
         "POST", "list-objects", lambda request: (200, {"objects": ["document:1", "document:2"]})
     )
+    answers = {
+        "user": [{"object": {"type": "user", "id": "1"}}, {"wildcard": {"type": "user"}}],
+        "team": [{"userset": {"type": "team", "id": "7", "relation": "member"}}],
+    }
     stub.on(
         "POST",
         "list-users",
-        lambda request: (
-            200,
-            {
-                "users": [
-                    {"object": {"type": "user", "id": "1"}},
-                    {"userset": {"type": "team", "id": "7", "relation": "member"}},
-                    {"wildcard": {"type": "user"}},
-                ]
-            },
-        ),
+        lambda request: (200, {"users": answers[request.body["user_filters"][0]["type"]]}),
     )
     client = make_client()
 
@@ -394,10 +389,13 @@ async def test_list_objects_and_list_users(stub, make_client):
     ]
     users = await client.list_users("document:1", "viewer", ["user", "team#member"])
 
-    assert users == ["user:1", "team:7#member", "user:*"]
-    (sent,) = stub.sent("list-users")
-    assert sent.body["object"] == {"type": "document", "id": "1"}
-    assert sent.body["user_filters"] == [{"type": "user"}, {"type": "team", "relation": "member"}]
+    assert users == ["user:1", "user:*", "team:7#member"]
+    sent = stub.sent("list-users")
+    assert all(r.body["object"] == {"type": "document", "id": "1"} for r in sent)
+    # OpenFGA takes exactly one user filter per request.
+    assert sorted(str(r.body["user_filters"]) for r in sent) == sorted(
+        [str([{"type": "user"}]), str([{"type": "team", "relation": "member"}])]
+    )
 
 
 async def test_read_changes_returns_a_page(stub, make_client):
