@@ -41,6 +41,7 @@ _SCANNED_DIRS = (
     "zeeb_adapter",
     "zeeb_agents",
     "zeeb_api",
+    "zeeb_fga",
     "zeeb_orm",
 )
 _TEXT_SUFFIXES = {

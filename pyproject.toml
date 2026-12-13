@@ -40,6 +40,9 @@ postgresql = ["asyncpg>=0.29.0", "psycopg2-binary>=2.9.3"]
 mysql = ["aiomysql>=0.2.0", "pymysql>=1.1.0"]
 sqlite = ["aiosqlite>=0.19.0"]
 oauth = ["httpx>=0.27.0", "pyjwt[crypto]>=2.8.0", "python-multipart>=0.0.9"]
+# Not in `all`: it brings an HTTP stack (aiohttp) that only a project authorizing
+# through OpenFGA needs.
+fga = ["openfga-sdk>=0.11.0"]
 all = [
     "asyncpg>=0.29.0",
     "psycopg2-binary>=2.9.3",
@@ -79,7 +82,7 @@ zeeb_api = "zeeb_api.auth.orm_models:provider"
 zeebpy = "zeeb_adapter.adapter"
 
 [tool.hatch.build.targets.wheel]
-packages = ["zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter"]
+packages = ["zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter", "zeeb_fga"]
 
 [tool.ruff]
 line-length = 100

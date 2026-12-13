@@ -1,5 +1,7 @@
 """The packages layer strictly: zeeb_api on zeeb_orm, zeeb_agents on both, and
 zeeb_adapter, a host's way in, on top of all three, imported by none of them.
+zeeb_fga, the optional authorization client, sits on zeeb_api and zeeb_orm; of
+the framework only its command line (``manage.py fga``) imports it.
 
 The ORM's migration tooling used to import zeeb_api's auth models by hand to
 put their tables in the model state. They now arrive through the ORM's model
@@ -88,5 +90,22 @@ def test_no_framework_package_imports_the_adapter():
         for path in sorted((REPO / package).rglob("*.py"))
         for module in _imports(path)
         if module.split(".")[0] == "zeeb_adapter"
+    ]
+    assert problems == []
+
+
+def test_zeeb_fga_depends_only_on_the_api_and_the_orm():
+    assert _violations("zeeb_fga", ("zeeb_agents", "zeeb_adapter")) == []
+
+
+def test_only_the_command_line_imports_zeeb_fga():
+    """The extra is optional: a framework module that imported it would make it required."""
+    problems = [
+        f"{rel} imports {module}"
+        for package in ("zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter")
+        for path in sorted((REPO / package).rglob("*.py"))
+        if not (rel := path.relative_to(REPO).as_posix()).startswith("zeeb_orm/cli/")
+        for module in _imports(path)
+        if module.split(".")[0] == "zeeb_fga"
     ]
     assert problems == []

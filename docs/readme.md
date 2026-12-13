@@ -102,6 +102,9 @@ through `.env` — see [Settings](configuration/settings.md).
 - [Versioning](api/versioning.md) - API versioning
 - [Error Handling](api/errors.md) - The standardized error envelope and error codes
 
+### Authorization (zeeb_fga)
+- [Authorization with OpenFGA](fga/index.md) - Relationship-based access checks (the optional `fga` extra)
+
 ### CLI & Tools
 - [Commands](cli/commands.md) - Management commands
 - [TypeScript Client](cli/typescript-client.md) - A typed `fetch` client generated from the API schema
