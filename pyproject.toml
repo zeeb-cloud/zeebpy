@@ -73,6 +73,11 @@ zeeb-manage = "zeeb_orm.cli.main:main"
 [project.entry-points."zeeb_orm.model_providers"]
 zeeb_api = "zeeb_api.auth.orm_models:provider"
 
+# A host finds a framework's adapter module by this group: the name is the
+# framework key, the value the adapter module (not an object inside it).
+[project.entry-points."framework_port.adapters"]
+zeebpy = "zeeb_adapter.adapter"
+
 [tool.hatch.build.targets.wheel]
 packages = ["zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter"]
 

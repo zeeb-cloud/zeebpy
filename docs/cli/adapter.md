@@ -19,6 +19,14 @@ It has two modules:
 The package imports nothing outside zeebpy and its dependencies, so it runs
 wherever a zeebpy project runs. No other zeebpy package imports it.
 
+## Finding the adapter
+
+The distribution advertises the adapter module in the entry-point group
+`framework_port.adapters`: the entry's name is the framework key (`zeebpy`) and
+its value is the module path `zeeb_adapter.adapter`. A host looks the adapter
+up with `importlib.metadata.entry_points(group="framework_port.adapters")` and
+`load()`s the module; every operation is an `async def` on it.
+
 ## Calling an operation
 
 ```python
