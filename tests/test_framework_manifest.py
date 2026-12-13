@@ -1,0 +1,73 @@
+"""The framework manifest a host reads without importing zeebpy's code."""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import json
+import tomllib
+from importlib.metadata import entry_points
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[1]
+_MANIFEST = _ROOT / "framework-port.toml"
+
+#: The adapter-port's group names (names only: which operations a group holds is
+#: the port's own table, and the contract snapshot already pins every operation).
+_PORT_GROUPS = {
+    "core", "functions", "tests", "auth", "users", "config", "logs", "deploy",
+    "data", "migrations", "rollback", "renames",
+}  # fmt: skip
+
+
+def _manifest() -> dict:
+    return tomllib.loads(_MANIFEST.read_text(encoding="utf-8"))
+
+
+def test_manifest_parses_and_names_the_adapter_module():
+    manifest = _manifest()
+    framework = manifest["framework"]
+    assert framework["key"] == "zeebpy"
+    assert framework["client_template"] == "zeeb-api-envelope-v1"
+
+    # entry_point is a module path, the same module the distribution advertises.
+    module = importlib.import_module(framework["entry_point"])
+    advertised = {
+        ep.name: ep.value for ep in entry_points(group="framework_port.adapters")
+    }
+    assert advertised.get(framework["key"]) == framework["entry_point"]
+    assert importlib.import_module(advertised["zeebpy"]) is module
+
+    groups = framework["adapter_groups"]
+    assert "core" in groups and len(set(groups)) == len(groups)
+    assert set(groups) <= _PORT_GROUPS
+    # every operation of the snapshot is on the module, and is a coroutine function
+    snapshot = json.loads((_ROOT / "tests/contract/zeeb_adapter.json").read_text())
+    operations = [name for name in snapshot if not name.startswith("shapes.")]
+    assert operations
+    for name in operations:
+        assert inspect.iscoroutinefunction(getattr(module, name, None)), name
+
+
+def test_manifest_declares_runtime_guards_and_supplements():
+    manifest = _manifest()
+    runtime = manifest["runtime"]
+    assert runtime["healthcheck_path"] == "/health" and runtime["port"] == 8000
+    assert "{package}" in " ".join(runtime["start_command"])
+    guards = manifest["guards"]
+    assert guards["skeleton_files"] and guards["generated_files"]["models.py"]
+    assert "django" in guards["foreign_import_roots"]
+    assert guards["mismatch_hint"].strip()
+    assert guards["message_tool_names"]
+    supplements = manifest["docs"]["supplements"]
+    assert supplements and all(text.strip() for text in supplements.values())
+    assert sum(len(t.encode()) for t in supplements.values()) <= 256 * 1024
+
+
+def test_manifest_ships_in_the_wheel():
+    config = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    hatch = config["tool"]["hatch"]["build"]["targets"]
+    # the default sdist carries every tracked file, the manifest included
+    assert "sdist" not in hatch
+    included = hatch["wheel"]["force-include"]
+    assert included["framework-port.toml"] == "zeeb_adapter/framework-port.toml"

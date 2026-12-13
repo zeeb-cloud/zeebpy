@@ -1,0 +1,411 @@
+# The framework manifest: what a host reads about zeebpy without importing any of
+# its code. Shipped in the sdist and, as zeeb_adapter/framework-port.toml, in the
+# wheel. The adapter is found by the `framework_port.adapters` entry point in
+# pyproject.toml; `entry_point` below names the same module.
+
+[framework]
+key = "zeebpy"
+display_name = "zeebpy"
+description = "A Django-style async framework: zeeb_orm, zeeb_api and zeeb_agents."
+# Port groups the adapter implements in full ("core" is mandatory).
+adapter_groups = ["core", "functions", "tests", "auth", "users", "config", "logs", "deploy", "data", "migrations", "rollback", "renames"]
+# The adapter module (not an object inside it).
+entry_point = "zeeb_adapter.adapter"
+# The API client a host may generate for a project on this framework.
+client_template = "zeeb-api-envelope-v1"
+
+[runtime]
+# "{package}" is the project's Python package name.
+start_command = ["uvicorn", "{package}.asgi:app", "--host", "0.0.0.0", "--port", "8000"]
+healthcheck_path = "/health"
+readiness_path = "/ready"
+port = 8000
+scaffold_command = ["zeeb", "startproject", "{package}"]
+docs_path = "/docs"
+openapi_path = "/openapi.json"
+route_prefix_args = ["--root-path", "{route_prefix}"]
+honours_route_prefix = true
+database_driver = "asyncpg"
+
+[guards]
+foreign_import_roots = ["django", "rest_framework"]
+# The package skeleton a project's own code must not delete.
+skeleton_files = ["manage.py", "*/settings.py", "*/urls.py", "*/asgi.py"]
+mismatch_hint = "This project runs on zeebpy — write zeebpy code. Import only from zeeb_orm, zeeb_api, your own apps.* modules, and the standard library. In an action or route body, read the request payload with self.get_action_request_body() (there is no request.data), return plain JSON-serializable data (a dict or Serializer(obj).data — there is no response-wrapper class), and raise zeeb_api.exceptions classes (ResourceNotFoundException, ValidationException, PermissionException) for error responses. See mcp://docs/backend-generation."
+
+# Files whose structured generators own the wiring: a raw write is redirected to the tools named.
+[guards.generated_files]
+"models.py" = "zeeb_build_feature / zeeb_change_feature"
+"serializers.py" = "zeeb_build_feature / zeeb_change_feature"
+"views.py" = "zeeb_build_feature / zeeb_change_feature"
+"urls.py" = "zeeb_build_feature / zeeb_change_feature (they wire urls.py automatically)"
+"settings.py" = "zeeb_set_setting / zeeb_configure_cors / zeeb_configure_auth"
+"filters.py" = "zeeb_change_feature (the resource's filters block)"
+"permissions.py" = "zeeb_change_feature (a function of kind \"rule\")"
+"signals.py" = "zeeb_change_feature (a function of kind \"hook\")"
+"tasks.py" = "zeeb_change_feature (a function of kind \"task\")"
+".env" = "zeeb_set_env / zeeb_delete_env"
+
+# Names the library's own messages use -> the host tool that covers each.
+[guards.message_tool_names]
+"create_app" = "zeeb_build_feature"
+"create_model" = "zeeb_build_feature"
+"create_serializer" = "zeeb_build_feature"
+"create_viewset" = "zeeb_build_feature"
+"register_route" = "zeeb_build_feature"
+"generate_crud" = "zeeb_build_feature"
+"add_field" = "zeeb_change_feature"
+"remove_field" = "zeeb_change_feature"
+"alter_field" = "zeeb_change_feature"
+"rename_field" = "zeeb_change_feature"
+"delete_model" = "zeeb_change_feature"
+"setup_auth" = "zeeb_configure_auth"
+"setup_oauth" = "zeeb_configure_auth"
+"create_user_model" = "zeeb_configure_auth"
+"make_migrations" = "zeeb_migrate"
+"run_migrations" = "zeeb_migrate"
+"edit_function" = "zeeb_edit_file"
+"set_class_method" = "zeeb_edit_file"
+"manage_settings" = "zeeb_set_env"
+"get_project_reference" = "zeeb_get_project_reference"
+
+# Markdown a host appends to its neutral guides. Keys are the guide names.
+[docs.supplements]
+auth_guide = '''
+## Framework specifics: zeebpy
+
+**Auth middleware.** The generated project installs middleware that resolves the
+Bearer token and sets `request.state.user` on every request **by default** —
+code in routes, actions, and permission classes can rely on `request.state.user`
+without any setup step (it is `None` for an anonymous request). `{prefix}configure_auth`
+wires the auth endpoints (login/refresh/logout/me, plus an optional register) and
+is what issues tokens; it also re-asserts the middleware, so a project scaffolded
+before that became the default self-heals when you run it (idempotent). If
+protected endpoints return `401` `AUTH_TOKEN_MISSING` ("Authentication required.")
+with a valid Bearer token while `/api/v1/auth/login` and `/api/v1/auth/me` still work, run `{prefix}configure_auth` to
+repair the wiring.
+
+**Trailing slash.** Canonical API paths have **no trailing slash** — this
+applies to every endpoint, auth included. The generated API also serves each
+route with a trailing slash appended (no redirect), so clients that add one
+still work, but generated clients must copy the slash-less paths verbatim from
+the OpenAPI document instead of generalizing a pattern.
+
+**Permission classes** for a resource endpoint's `permissions` — one or more
+classes per endpoint, combined with AND (every listed class must allow the
+request): `AllowAny`, `IsAuthenticated`, `IsAdminUser`,
+`IsAuthenticatedOrReadOnly` (the permissive default — set something explicit),
+`IsOwner`, `IsOwnerOrReadOnly`, `ModelPermissions`, or a class you created
+earlier as a `rule` function (presets: `deny_all`, `allow_all`, `owner_only`,
+`staff_only`, `authenticated`). Reference a custom class by its dotted path
+`apps.<app>.permissions.<Class>` — it must already exist, so declare the rule in
+an earlier call than the resource using it; a bare custom name or any unknown
+name fails fast with `invalid_permission` plus close-match suggestions. Multiple
+entries express AND; for OR-logic or bespoke rules compose them into one custom
+class. Inspect the live set with `{prefix}describe_project`.
+`IsOwner`/`IsOwnerOrReadOnly` compare the request user against the resource's
+owner field — populate that field server-side in the ViewSet's `perform_create`
+(see the create/update hooks in `mcp://docs/backend-generation`), never from the
+request body.
+
+**Authentication mode per endpoint** (`api.authentication` on
+`{prefix}build_feature`, `set_authentication` on `{prefix}change_feature`) is
+one of `required`, `read_only_public` (reads open, writes authenticated — the
+default) or `public`. It chooses the permission classes, not the scheme: callers
+are identified by the project-wide JWT middleware, and the spec has no
+per-endpoint authentication-class override.
+'''
+backend-generation = '''
+## Framework specifics: zeebpy
+
+**Field types.** A field spec's `type` is the neutral name (see
+`mcp://docs/feature-spec`), stored as: `string` `CharField` (255 characters
+unless `max_length` says otherwise), `text` `TextField`, `email` `EmailField`,
+`url` `URLField`, `slug` `SlugField`, `int` / `smallint` / `bigint` the matching
+integer field, `float`, `decimal`, `bool` `BooleanField`, `date`, `datetime`,
+`time`, `duration`, `json` `JSONField`, `uuid` `UUIDField`, `binary`
+`BinaryField`, `ip` `GenericIPAddressField`, `enum` a `CharField` with
+`choices`, and `relation` a `ForeignKey` (`many-to-one`), `OneToOneField` or
+`ManyToManyField`. Relation fields take `target`, `cardinality`, `on_delete`
+and `related_name`; framework class names are not accepted as a `type`. Every
+model gets a UUID primary key `id` (strings on the wire).
+
+**Relationship payload convention.** A `ForeignKey`/`OneToOneField` named
+`author` is written as `author_id` in create/update request bodies (the value is
+the target's primary key), and the OpenAPI schema documents it as `author_id`.
+GET responses return it under the bare name `author`. The bare name is also
+accepted on write as an alias, so echoing a response straight back into a POST
+works — but `<field>_id` is canonical. A missing required relation is a 422
+`VALIDATION_ERROR` whose details name `<field>_id`; when the value was sent under a
+near-miss key, the `FIELD_REQUIRED` detail's `meta.hint` names the intended one. A `ManyToManyField` is not
+part of the generated representation: the CRUD endpoints neither return nor
+write it, so manage it from a declared `action` or `endpoint` body.
+
+**Permission classes** for a resource endpoint's `permissions` — one or more
+classes per endpoint, combined with AND (every listed class must allow the
+request): `AllowAny`, `IsAuthenticated`, `IsAdminUser`,
+`IsAuthenticatedOrReadOnly` (permissive default — set something explicit),
+`IsOwner`, `IsOwnerOrReadOnly`, `ModelPermissions`, or a class you created
+earlier as a `rule` function — pass its dotted path
+`apps.<app>.permissions.<Class>` (the rule must already exist, so declare it in
+an earlier call than the resource that uses it; a bare custom name is refused
+with `invalid_permission`, as is any unknown name). Multiple entries express
+AND; for OR-logic or bespoke rules compose a custom class. A spec's
+`authentication` mode picks the base class (`required` `IsAuthenticated`,
+`read_only_public` `IsAuthenticatedOrReadOnly`, `public` `AllowAny`; with
+`ownership`, `IsAuthenticated` + `IsOwner` or `IsOwnerOrReadOnly`) and
+`permissions` are added to it.
+
+**Authentication.** The scheme that identifies the caller is project-wide: the
+JWT middleware `{prefix}configure_auth` wires, which sets `request.state.user`.
+A spec's `authentication` is only the access mode (`required`,
+`read_only_public`, `public`), not an authentication class; the spec has no
+per-endpoint authentication-class override.
+
+**No file-upload or media primitives.** There is no FileField/ImageField,
+multipart handling, or static/media serving — integrate external object
+storage (e.g. presigned-URL uploads) from a declared function's body.
+`BinaryField` stores bytes in-column and suits only small blobs. The
+generators offer no websocket or SSE primitives — the API is request/response.
+
+**Serializers** are generated (`ModelSerializer`; the spec's `fields` /
+`read_only_fields` choose what is exposed). Computed fields
+(`SerializerMethodField`), nested serializers and `validate_<field>` hooks are
+not spec options: add them to `serializers.py` with `allow_generated=true`.
+
+**Create/update hooks.** Server-owned values — above all the authenticated user
+— must not be trusted from the request body. Set them in the ViewSet's
+`perform_create` / `perform_update` hooks, reading the caller from
+`request.state.user`. Two equivalent styles:
+
+- Preferred: mutate `serializer.validated_data` and let the framework save.
+  Foreign keys are written as `<name>_id`:
+  `serializer.validated_data["author_id"] = self.request.state.user.id`
+- Or save from the hook yourself: `await serializer.save(author_id=self.request.state.user.id)`.
+  The framework detects that the serializer was already saved and does **not**
+  save a second time; a bare FK name or a model instance passed as a kwarg is
+  normalized to `<name>_id`.
+
+Pick one style per field — do not both mutate `validated_data` and call `save()`
+for the same value. Leave the auto-assigned field out of the serializer's
+request fields so clients cannot set it. For the usual case — rows owned by the
+signed-in user — declare `api.ownership` instead: the generator writes this hook,
+scopes reads to the owner (unless `"scope_reads": false`) and adds `IsOwner`.
+
+**Custom action bodies** (the `body` of a `functions` entry). The body becomes a
+method on the ViewSet — the tool generates the decorator, routing, and imports,
+so write only the logic:
+
+- The method receives `self`, `request`, and — for a `detail=true` action —
+  `pk`; load the instance with `await self.get_object()`.
+- There is no `request.data`. Name a `request_schema` so the payload is
+  validated, then read it with `self.get_action_request_body()` — without a
+  request schema that call returns `None`. The schema is a Pydantic model class
+  that must already exist in the app's `serializers.py`; the build does not
+  create it, and a missing name makes the app fail to import (`{prefix}check_code`
+  shows it). Build the entity first, add the class with
+  `{prefix}edit_file(..., allow_generated=true)`, then declare the action
+  (`add_function`).
+- `return` plain JSON-serializable data — a dict, a list, or
+  `<Model>Serializer(obj).data`. There is no response-wrapper class; returning
+  `None` yields a 204.
+- Raise the canonical classes from `zeeb_api.exceptions`
+  (`ResourceNotFoundException`, `ValidationException`, `PermissionException`)
+  for error responses — they render the standard error envelope with the
+  correct status.
+- Import only from `zeeb_orm`, `zeeb_api`, your own `apps.<app>` modules, the
+  standard library, and packages added to `requirements.txt` — nothing else
+  exists in the runtime.
+
+An action is declared in the spec, not called for separately — the body is one
+field of a `functions` entry, and the platform wires it onto the resource:
+
+```json
+{
+  "name": "restock",
+  "kind": "action",
+  "entity": "Product",
+  "detail": true,
+  "methods": ["post"],
+  "request_schema": "RestockSerializer",
+  "body": "data = self.get_action_request_body()\nproduct = await self.get_object()\nproduct.stock += data[\"amount\"]\nawait product.save()\nreturn ProductSerializer(product).data"
+}
+```
+
+**Route handler bodies** (`kind: "endpoint"`) follow the same rules: mounted on a
+module-level FastAPI `APIRouter` in `views.py`, they may `await` the async ORM,
+must `return` a JSON-serializable value, and raise `zeeb_api.exceptions` classes
+for failures — declare their imports in the entry's `imports`. Path `{segment}`
+params become typed handler arguments.
+
+`models.py`, `serializers.py`, `views.py`, `urls.py`, `filters.py`, `permissions.py`,
+`signals.py` and `tasks.py` are generated (so is `settings.py`, through
+`{prefix}set_setting` and `{prefix}configure_auth`): change them with
+`{prefix}change_feature` so the wiring follows. A raw write to one is
+refused unless you pass `allow_generated=true`, which is the escape hatch for a
+change the spec cannot express — not the normal route.
+'''
+capabilities = '''
+## Framework specifics: zeebpy
+
+**Response shapes.** Success responses are never wrapped: detail/create/update
+return the object directly; delete returns HTTP 204. A resource declared with
+a `pagination` style returns `{"count", "next", "previous", "results"}`
+(`page`: `?page=` / `?page_size=`; `limit_offset`: `?limit=` / `?offset=`;
+`cursor`: `?cursor=` (also `?page_size=`), `count` null; `page` and `cursor` default to
+20 and cap at 100, `limit_offset` and `POST /query` take the settings' `DEFAULT_LIMIT` /
+`MAX_LIMIT`, 20 and 100 by default); without one a list is a bare JSON array.
+Only errors use the standard envelope (`{"success": false, "error": {...}}`).
+Primary keys are UUIDs, serialized as strings.
+
+**Query & filtering.** Every resource endpoint that exposes `list` also serves `POST
+/{resource}/query` — a structured Q-filter DSL with pagination — plus
+`?search=` and `?ordering=field,-other` when search/ordering fields are
+configured on the endpoint. `POST /{resource}/query` answers
+`{"count", "limit", "offset", "results"}`.
+
+**Auth contract** (wired by `{prefix}configure_auth`; the auth router sits under
+the API prefix, default `/auth`, so `/api/v1/auth/...`):
+`POST /api/v1/auth/login` with `{"email", "password"}` returns
+`{"access_token", "refresh_token", "token_type": "bearer",
+"expires_in": <seconds>}` (3600 by default); `POST /api/v1/auth/refresh` with a
+`refresh_token` body field returns a full new token pair. An expired access token yields a 401 with
+`error.code = "AUTH_TOKEN_EXPIRED"`.
+
+**API docs URLs.** The running backend serves the OpenAPI document at
+`/openapi.json`, Swagger UI at `/docs`, and ReDoc at `/redoc`.
+
+**Trailing slash.** Canonical paths are slash-less; every route is also served
+with a trailing slash appended (no redirect), but generated clients must copy
+the slash-less canonical form from OpenAPI. OAuth provider endpoints are the
+exception and use literal trailing slashes (e.g. `/api/v1/auth/providers/`).
+
+**Background tasks are stubs — this project runs no task scheduler.**
+A `task` function in a spec writes an `async def` stub in `apps/<app>/tasks.py`;
+nothing executes it on a schedule and `schedule` is recorded as a comment.
+Trigger the work from a route, a custom action, or a lifecycle hook instead.
+
+**Seeding.** `{prefix}seed_data` writes `apps/<app>/seed.py` and runs it
+immediately by default (`run=true`) — there is no separate `seed` management
+command. It is not idempotent: every run inserts `count` more rows per model
+(and fails on a unique field), so run it once per model or pass `run=false`.
+'''
+frontend-generation = '''
+## Framework specifics: zeebpy
+
+The client module from `{prefix}get_api_client` already implements everything
+in this section — treat the details below as the reference for reading or
+extending that client, not as something to re-implement.
+
+**Token contract.** `POST /api/v1/auth/login` returns `{"access_token",
+"refresh_token", "token_type": "bearer", "expires_in": <seconds>}` — the
+fields are `access_token`/`refresh_token`, NOT `access`/`refresh`, and
+`expires_in` is seconds. Send `Authorization: Bearer <access_token>`. On a 401
+with `error.code == "AUTH_TOKEN_EXPIRED"`, `POST /api/v1/auth/refresh` with a
+`refresh_token` body field — it returns a full new pair (store both) — then
+retry the original request once.
+
+**List responses.** Generate the client for two list shapes: endpoints declared
+with a `pagination` style return `{"count", "next", "previous", "results"}`;
+the others return a bare array. `POST /{resource}/query` answers
+`{"count", "limit", "offset", "results"}`. Detail/create/update return the object
+directly; delete returns HTTP 204 with no body. Success responses are never
+enveloped — only errors are.
+
+**Filter params.** On a paginated endpoint `?page=` / `?page_size=` (style
+`page`; default 20, capped at 100), `?limit=` / `?offset=` (`limit_offset`; defaults 20 and 100
+from the settings' `DEFAULT_LIMIT` / `MAX_LIMIT`) or `?cursor=` (`cursor`); `?search=` and
+`?ordering=field,-other` where the endpoint configures them; complex filters go
+through `POST /{resource}/query`.
+
+**Schema & docs URLs.** The `openapi_url` from `{prefix}get_project_reference` is the
+contract; the backend's `/docs` (Swagger UI) and `/redoc` (ReDoc) beside it render it for humans.
+
+**Foreign keys on write.** A foreign key named `author` is read back as
+`author` but written as `author_id` (the target's primary key) in
+create/update bodies — that is what `openapi.json` documents. The bare name is
+accepted as an alias too, but `<field>_id` is canonical; a missing required
+relation comes back as a 422 `VALIDATION_ERROR` whose details name `<field>_id`; when the
+value was sent under a near-miss key, the `FIELD_REQUIRED` detail's `meta.hint` names the intended one.
+
+**Typed client (TypeScript).** `{prefix}get_api_client` returns, alongside the
+client file, a `codegen.command` — run it once in the frontend workspace to
+turn the live schema into types:
+`npx openapi-typescript <openapi_url> -o src/services/api-types.ts`.
+Then type each resource with the generated schemas, keeping read and write
+shapes separate because they differ on foreign keys:
+
+```ts
+import type { components } from "./api-types";
+type Post = components["schemas"]["PostSerializerResponse"];
+type PostWrite = components["schemas"]["PostSerializerRequest"];
+const posts = api.resource<Post, PostWrite>("posts");
+await posts.create({ title: "Hi", author_id: uid }); // `author:` is a compile error
+```
+
+Re-run the command after backend changes to keep the types in sync.
+
+**Trailing slash.** Copy paths verbatim from OpenAPI: canonical paths are
+slash-less; a hidden trailing-slash alias is also served (no redirect), but
+generated clients must use the canonical form. OAuth provider endpoints
+(`/api/v1/auth/providers/`, `/api/v1/auth/<provider>/token/`) keep their
+literal trailing slashes.
+
+**No file-upload or realtime primitives.** There is no multipart upload or
+media serving — for user files, integrate external object storage (e.g.
+presigned-URL uploads) via custom backend routes. The generators offer no
+websocket/SSE primitives — the API is request/response; use polling for
+near-real-time UI.
+'''
+principles = '''
+## Framework specifics: zeebpy
+
+This project is built on the zeebpy framework — an async-first Python
+stack: an ORM (`zeeb_orm`, over SQLAlchemy) and a declarative API layer
+(`zeeb_api`) over FastAPI. The neutral concepts above map to zeebpy like this:
+
+| Neutral concept | zeebpy realization |
+| --- | --- |
+| app | a package under `apps/<name>/` |
+| data model | a `zeeb_orm` Model in `apps/<app>/models.py` |
+| serializer | a `zeeb_api` ModelSerializer in `serializers.py` |
+| resource endpoint | a `zeeb_api` ModelViewSet in `views.py`, routed in `urls.py` |
+| route | a FastAPI `@router.<method>` handler in `views.py` |
+| lifecycle hook | a signal receiver in `signals.py` (`post_save`, `pre_delete`, …) |
+| schema migration | a `zeeb_orm` migration file in `migrations/` (made and applied by `{prefix}migrate`) |
+| project settings | `settings.py` (registered apps, `AUTH_USER_MODEL`, …) |
+
+The generated API is FastAPI/ASGI and serves interactive docs at `/docs`. Route
+handler bodies may `await` the async ORM directly. Errors raised from handlers
+should use `zeeb_api.exceptions` classes so they land in the standard envelope.
+'''
+recipes = '''
+## Framework specifics: zeebpy
+
+- Inside a custom action body, read the validated request body with
+  `self.get_action_request_body()` — there is no `request.data`.
+- Standalone route handlers always receive `request: Request` plus one typed
+  parameter per `{segment}` in the path.
+- Action and route bodies are async: use `await self.get_object()`,
+  `await obj.save()`, and `Model.objects` queryset methods.
+- Raise API errors from `zeeb_api.exceptions` (e.g. `ResourceNotFoundException`,
+  `ResourceConflictException`) — never return hand-built error dicts; the
+  runtime wraps them in the standard error envelope automatically.
+'''
+skill = '''
+## Framework specifics: zeebpy
+
+**Tool aliases.** A few MCP tools use clearer names than the underlying zeebpy
+library functions: the framework's `make_migrations` is `{prefix}migrate`,
+`generate_seed_script` is `{prefix}seed_data`, and `add_viewset_action` is
+`{prefix}build_feature`.
+
+**List & query endpoints.** Lists are served by `GET /{resource}` (paginated when
+the resource declares a `pagination` style, else a bare array; supports
+`?search=`/`?ordering=` when configured) and by `POST /{resource}/query` for the
+Q-filter DSL with limit/offset.
+
+**Trailing slash.** Canonical paths are slash-less, but the generated API also
+serves each route with a trailing slash appended (no redirect), so a stray slash
+still works — generated clients must use the canonical slash-less form.
+'''

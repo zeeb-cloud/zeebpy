@@ -27,6 +27,25 @@ its value is the module path `zeeb_adapter.adapter`. A host looks the adapter
 up with `importlib.metadata.entry_points(group="framework_port.adapters")` and
 `load()`s the module; every operation is an `async def` on it.
 
+## The manifest
+
+`framework-port.toml` declares what a host reads about zeebpy without importing
+any of its code: `[framework]` (the key, the port groups the adapter implements,
+`entry_point` = the adapter module, and `client_template`), `[runtime]` (how a
+project boots), `[guards]` (generated files, foreign import roots, the
+skeleton files a project keeps, the idiom hint and the message-name table) and
+`[docs.supplements]` (markdown a host appends to its guides). The sdist carries
+it at the repository root and the wheel as `zeeb_adapter/framework-port.toml`.
+`entry_point` and the `framework_port.adapters` entry point name the same module
+(`tests/test_framework_manifest.py`).
+
+## Agent functions with no port operation
+
+Every `zeeb_agents` export is either called by the adapter or listed in
+`zeeb_adapter.AGENT_FUNCTIONS_WITHOUT_PORT_OPERATION`. A new export fails
+`tests/test_agents_exports_partition.py` until it is placed, and a listed name
+that is no longer an export, or that the adapter now calls, fails it too.
+
 ## Calling an operation
 
 ```python

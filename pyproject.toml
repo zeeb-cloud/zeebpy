@@ -81,6 +81,12 @@ zeebpy = "zeeb_adapter.adapter"
 [tool.hatch.build.targets.wheel]
 packages = ["zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter"]
 
+# The framework manifest a host reads: the sdist (hatch's default: every tracked
+# file) carries it at the repository root, and the wheel beside the adapter so an
+# installed distribution has it too.
+[tool.hatch.build.targets.wheel.force-include]
+"framework-port.toml" = "zeeb_adapter/framework-port.toml"
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
