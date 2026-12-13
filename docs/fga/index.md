@@ -24,6 +24,7 @@ using `FGAClient` without the SDK raises an `ImportError` that names
 |---|---|
 | `FGAClient` | The async client of one OpenFGA store |
 | `client_from_settings` | An `FGAClient` built from the `FGA_*` settings |
+| `FGAPermission` | A viewset permission class that checks the route's object |
 | `FGAUnavailable` | The one error the client raises: no usable answer |
 | `TupleKey` | A relationship tuple: `user`, `relation`, `object` |
 | `CheckItem` | One check of a batch, answered under its `correlation_id` |
@@ -118,6 +119,51 @@ default timeout (300 s) and its retries both happen inside that cap. With no
 
 Nothing about access is cached: every `check` asks the server. Only the store
 id is kept, because it is configuration.
+
+## `FGAPermission`
+
+A viewset permission that asks OpenFGA. Viewsets build permission classes
+without arguments, so it is configured by subclassing:
+
+```python
+from zeeb_api.permissions import IsAuthenticated
+from zeeb_fga.permissions import FGAPermission
+
+
+class CanEditDocument(FGAPermission):
+    relation = "editor"
+    object_type = "document"
+
+
+class DocumentViewSet(ModelViewSet):
+    permission_classes = [IsAuthenticated, CanEditDocument]
+
+
+app.state.fga = client_from_settings()   # the client it asks
+```
+
+For `/documents/{id}` it checks `user:<request.state.user.id>` `editor`
+`document:<id>`, and checks the object again (`pk`) when the action loads it,
+unless that same check already passed in this request. A route that names no
+object (a list, a create) is not checked: the action decides what it may show,
+for instance with `batch_check` over the ids it would return.
+
+| Outcome | Response |
+|---|---|
+| allowed | the action runs |
+| not allowed | 403 (401 when nobody is signed in; no check is sent then) |
+| `FGAUnavailable` | 503 `SERVER_UNAVAILABLE` (`ServiceUnavailableException`): never a pass, never a 403 |
+
+Override any part on the subclass:
+
+| Method | Default |
+|---|---|
+| `subject(request)` | `f"user:{request.state.user.id}"`, `None` when signed out |
+| `object_id(request, view, obj=None)` | `obj.pk`, else the route's lookup value (`lookup_url_kwarg` or `lookup_field`) |
+| `client(request)` | `request.app.state.fga` |
+
+A subclass without `relation` or `object_type` raises `TypeError` when the
+viewset builds it.
 
 ## Testing
 

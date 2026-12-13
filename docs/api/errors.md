@@ -231,7 +231,8 @@ custom errors. The full set: `ValidationException` (400),
 `AuthenticationException` (401), `PermissionException` (403),
 `ResourceNotFoundException` (404), `ResourceConflictException` (409),
 `QueryException` (400), `RateLimitException` (429, sets `Retry-After`),
-`ServerException` (500), `MethodNotAllowedException` (405, sets `Allow`),
+`ServerException` (500), `ServiceUnavailableException` (503, a dependency gave no
+answer), `MethodNotAllowedException` (405, sets `Allow`),
 `InsecureSecretError` (500). `ImproperlyConfigured` is a plain (non-HTTP)
 configuration error.
 

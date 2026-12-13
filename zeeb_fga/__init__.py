@@ -31,6 +31,8 @@ _EXPORTS = {
     # client (needs the SDK)
     "FGAClient": "client",
     "client_from_settings": "client",
+    # viewset permission (needs zeeb_api, not the SDK)
+    "FGAPermission": "permissions",
 }
 
 __all__ = list(_EXPORTS)
