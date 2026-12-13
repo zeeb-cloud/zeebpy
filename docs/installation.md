@@ -16,6 +16,7 @@ pip install "zeebpy[postgresql] @ git+https://github.com/zeeb-cloud/zeebpy.git" 
 pip install "zeebpy[mysql] @ git+https://github.com/zeeb-cloud/zeebpy.git"       # aiomysql + pymysql
 pip install "zeebpy[sqlite] @ git+https://github.com/zeeb-cloud/zeebpy.git"      # aiosqlite
 pip install "zeebpy[all] @ git+https://github.com/zeeb-cloud/zeebpy.git"         # All drivers
+pip install "zeebpy[fga] @ git+https://github.com/zeeb-cloud/zeebpy.git"         # OpenFGA authorization (not in all)
 ```
 
 ## Install from Source (for contributors)
@@ -46,7 +47,7 @@ lowest versions on Python 3.11 and runs the suite).
 - `bcrypt>=4.0` - Password hashing
 
 Contributors can install the exact versions CI runs with
-`pip install -e ".[all,dev]" -c requirements-ci.txt`; see `.github/CI.md`.
+`pip install -e ".[all,fga,dev]" -c requirements-ci.txt`; see `.github/CI.md`.
 
 ## Database Drivers
 

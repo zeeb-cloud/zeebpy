@@ -5,12 +5,13 @@ single agent guide: there is no vendor-specific copy to keep in sync.
 
 ## Project Overview
 
-zeebpy is a Django-like async framework in four packages, built and shipped together (`pyproject.toml`, hatchling):
+zeebpy is a Django-like async framework in five packages, built and shipped together (`pyproject.toml`, hatchling):
 
 - **zeeb_orm** — Django-style ORM wrapping SQLAlchemy 2.0 async + Alembic migrations
 - **zeeb_api** — DRF-style API layer (serializers, viewsets, routers, JWT auth, permissions) on FastAPI/Pydantic v2
 - **zeeb_agents** — ~130 async agent functions (`len(zeeb_agents.__all__)`: scaffolding, migrations, database, users, config, logs, deployment, introspection, the feature lifecycle), MCP-ready but with zero MCP dependency
 - **zeeb_adapter** — zeebpy's adapter for a host's framework port: `adapter.py` translates the port's neutral operations (entities, resources, functions, migrations, the project snapshot) into `zeeb_agents` calls; `shapes.py` mirrors the port's neutral shapes, held identical by the host's parity test (change both together). It imports no `zeeb*` package but zeebpy's own (`tests/test_zeeb_adapter.py`) and may use zeebpy's internals directly
+- **zeeb_fga** — optional relationship-based authorization against OpenFGA (extra `zeebpy[fga]`, deliberately not in `all`): the async `FGAClient` (chunking, deadline-capped calls, every failure one `FGAUnavailable`), the `FGAPermission` viewset class, `manage.py fga migrate|check-model` and test support (`zeeb_fga.testing`). It sits on zeeb_api and zeeb_orm; nothing in the framework but `zeeb_orm/cli/` imports it, and `import zeeb_api` never loads the SDK (`tests/test_fga_optional.py`)
 
 Everything is async-first: all ORM operations are `await`ed, viewset methods are `async def`, tests run under `pytest-asyncio` with `asyncio_mode = "auto"`.
 
@@ -22,11 +23,11 @@ pytest tests/test_orm.py -v             # single file
 pytest tests/test_orm.py::test_name     # single test
 pytest --cov=zeeb_orm --cov=zeeb_api    # coverage
 ruff check .                            # lint (line-length 100, rules E,F,I,N,W,UP)
-mypy zeeb_orm zeeb_api zeeb_agents zeeb_adapter  # type check (advisory — metaclass-heavy internals;
+mypy zeeb_orm zeeb_api zeeb_agents zeeb_adapter zeeb_fga  # type check (advisory — metaclass-heavy internals;
                                         # CI fails if the count exceeds .mypy-baseline)
 ZEEB_TEST_DATABASE_URL=postgresql+asyncpg://user:pw@host/db \
   pytest tests/test_dialect_conformance.py   # the same ORM checks on a real Postgres/MySQL
-pip install -e ".[all,dev]" -c requirements-ci.txt   # the exact versions CI runs
+pip install -e ".[all,fga,dev]" -c requirements-ci.txt   # the exact versions CI runs
 uv pip compile pyproject.toml --all-extras --universal --python-version 3.11 \
   -o requirements-ci.txt                # regenerate the CI pins after editing pyproject.toml
 ```
@@ -53,7 +54,7 @@ zeeb startproject <name>
 zeeb-manage startapp <name> [--model <Name>] | init | makemigrations | migrate |
             showmigrations | squashmigrations | showurls | inspect |
             frontend-brief | generate-client | createsuperuser | check | shell |
-            runserver
+            runserver | fga migrate|check-model
 ```
 
 `zeeb_orm/cli/main.py` owns `build_parser()` and the `COMMANDS` tuple — the
@@ -178,4 +179,4 @@ Documentation describes zeebpy on its own terms: never name a product built on i
 - Always update `/docs` when you add/change/remove features (`docs/orm/`, `docs/api/`, `docs/cli/`, `docs/configuration/`, `docs/reference/`).
 - Configuration is layered: project `settings.py` is read by `zeeb_api.conf.settings` (LazySettings, canonical in-process reader); `zeeb_api.conf.orm.apply_orm_settings()` hands it down to `zeeb_orm.conf.settings` (low-level sink, also fed by env vars `DATABASE_URL`, `DATABASE_ECHO`, …); `zeeb_agents` reads *target* projects off disk by path (`load_project_settings`) and is process-independent by design.
 - Finding a project on disk — its root, settings module (`[tool.zeeb] settings_module` first, then a sorted scan skipping `apps/`) and database URL — goes through `zeeb_orm.conf.project` (`find_project_root`, `find_settings_module`, `load_settings_module`, `resolve_database_url`). A settings.py that fails to import raises `SettingsImportError`; never fall back to a default database. Don't add another discovery loop.
-- The three packages layer strictly: zeeb_api depends on zeeb_orm; zeeb_agents depends on both. Don't introduce reverse dependencies (`tests/test_package_layering.py`; only the `zeeb_orm/cli/` and `zeeb_orm/scaffold/` tooling may import upward). Tables a higher layer owns reach the ORM's model state through a model provider (`zeeb_orm.models.providers`, entry-point group `zeeb_orm.model_providers`) — `zeeb_api.auth.orm_models` is the one for the auth tables.
+- The packages layer strictly: zeeb_api depends on zeeb_orm; zeeb_agents depends on both; zeeb_fga on zeeb_api and zeeb_orm. Don't introduce reverse dependencies (`tests/test_package_layering.py`; only the `zeeb_orm/cli/` and `zeeb_orm/scaffold/` tooling may import upward). Tables a higher layer owns reach the ORM's model state through a model provider (`zeeb_orm.models.providers`, entry-point group `zeeb_orm.model_providers`) — `zeeb_api.auth.orm_models` is the one for the auth tables.

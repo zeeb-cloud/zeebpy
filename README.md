@@ -91,7 +91,8 @@ pip install "zeebpy[sqlite] @ git+https://github.com/zeeb-cloud/zeebpy.git"
 pip install "zeebpy[postgresql] @ git+https://github.com/zeeb-cloud/zeebpy.git"  # asyncpg + psycopg2
 pip install "zeebpy[mysql] @ git+https://github.com/zeeb-cloud/zeebpy.git"       # aiomysql + pymysql
 pip install "zeebpy[oauth] @ git+https://github.com/zeeb-cloud/zeebpy.git"       # httpx, pyjwt[crypto]
-pip install "zeebpy[all] @ git+https://github.com/zeeb-cloud/zeebpy.git"         # everything
+pip install "zeebpy[all] @ git+https://github.com/zeeb-cloud/zeebpy.git"         # everything above
+pip install "zeebpy[fga] @ git+https://github.com/zeeb-cloud/zeebpy.git"         # OpenFGA authorization (not in all)
 ```
 
 </details>
@@ -365,6 +366,8 @@ flowchart LR
 
 The three packages ship together and depend on each other in one direction only:
 `zeeb_agents` → `zeeb_api` → `zeeb_orm`.
+`zeeb_fga`, the optional OpenFGA authorization client (`zeebpy[fga]`), sits on
+`zeeb_api` and `zeeb_orm` and is imported by neither ([Authorization with OpenFGA](docs/fga/index.md)).
 
 ## 🛠️ CLI
 
@@ -377,6 +380,7 @@ The three packages ship together and depend on each other in one direction only:
 | `zeeb-manage showurls` / `inspect` | Every route; the project as structured data |
 | `zeeb-manage frontend-brief` | A brief of the API contract for a frontend (or the agent building one) |
 | `zeeb-manage createsuperuser` / `check` / `shell` / `runserver` | Everyday management |
+| `zeeb-manage fga migrate` / `fga check-model` | Write or verify the OpenFGA model (the `fga` extra) |
 
 Commands that report a result accept `--json` and return the same
 `success`/`message`/`data` envelope as the agent tools. See [CLI commands](docs/cli/commands.md).

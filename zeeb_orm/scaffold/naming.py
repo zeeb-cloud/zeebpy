@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 
 #: zeebpy's own top-level packages.
-FRAMEWORK_PACKAGES = frozenset({"zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter"})
+FRAMEWORK_PACKAGES = frozenset(
+    {"zeeb_orm", "zeeb_api", "zeeb_agents", "zeeb_adapter", "zeeb_fga"}
+)
 
 #: Import names of zeebpy's runtime dependencies (and theirs, and the database
 #: drivers and test tools a generated project uses). A project package with
@@ -23,9 +25,12 @@ DEPENDENCY_IMPORT_NAMES = frozenset(
         "typing_inspection", "annotated_types", "pydantic_core", "mako", "markupsafe",
         "h11", "click", "httptools", "uvloop", "watchfiles", "websockets", "dotenv",
         "yaml", "dns",
-        # optional extras: database drivers, OAuth
+        # optional extras: database drivers, OAuth, OpenFGA
         "asyncpg", "psycopg2", "aiomysql", "pymysql", "aiosqlite", "httpx", "httpcore",
         "certifi", "multipart", "python_multipart", "cryptography", "cffi",
+        # the fga extra: the OpenFGA SDK and its HTTP stack
+        "openfga_sdk", "aiohttp", "aiohappyeyeballs", "aiosignal", "frozenlist",
+        "multidict", "propcache", "yarl", "attr", "attrs", "dateutil",
         # what a generated project's tests run on
         "pytest", "_pytest", "pluggy", "pytest_asyncio", "iniconfig", "packaging",
     }

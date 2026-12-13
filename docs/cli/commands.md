@@ -479,10 +479,42 @@ command that regenerates the file as `next_command`.
 What the generated file contains and how to use it from a frontend:
 [TypeScript Client](typescript-client.md).
 
+## Authorization Commands
+
+### fga
+
+Write or verify the OpenFGA authorization model. Needs the `fga` extra
+(`pip install zeebpy[fga]`); see [Authorization with OpenFGA](../fga/index.md).
+
+```bash
+python manage.py fga migrate                 # write the model if it changed
+python manage.py fga check-model             # fail if the store's model differs
+python manage.py fga migrate --model access_model.json --store app --json
+```
+
+The model file is the JSON OpenFGA's write API takes (what `fga model
+transform` prints); `--model` defaults to `FGA_MODEL_FILE`, `--store` to
+`FGA_STORE_NAME`, and the server is `FGA_API_URL` with `FGA_API_KEY`.
+
+- `migrate` creates the store when no store has the name, compares the
+  store's newest model with the file and writes the file only when they
+  differ. It reports `{"store_id", "model_id", "changed"}`, so running it on
+  every deploy is safe.
+- `check-model` changes nothing. It fails with `verification_failed` and the
+  differing types in `data.differing_types` (a type name, `schema_version` or
+  `condition:<name>`) when the store's model is not the file's, and
+  succeeds when they are the same.
+
+The comparison ignores what the server adds by itself: empty proto defaults
+(`condition: ""`, `module: ""`, `relations: {}`) and the order of the types
+(`zeeb_fga.model.canonical_model`, `model_differences`). A server that
+does not answer fails with `server_not_reachable`, its `reason` and
+`next_command` `curl -fsS <FGA_API_URL>/healthz`.
+
 ## JSON Output
 
 `check`, `inspect`, `showurls`, `showmigrations`, `makemigrations`, `migrate`,
-`startproject`, `startapp`, `frontend-brief` and `generate-client`
+`startproject`, `startapp`, `frontend-brief`, `generate-client` and `fga`
 accept `--json`. They then print **exactly one** object on stdout:
 
 ```json
@@ -523,6 +555,8 @@ validated at call time so a typo cannot reach a caller that branches on it:
 | `dependency_missing` | An optional package the command needs is not installed |
 | `permission_denied` | The filesystem refused the read or write |
 | `partial_failure` | Some steps applied before one failed — `data` carries the resume metadata |
+| `server_not_reachable` | A server the command needs (OpenFGA for `fga`) gave no answer |
+| `verification_failed` | The checked state differs from the expected one (`fga check-model`) |
 
 The flag belongs **after** the subcommand (`manage.py check --json`, not
 `manage.py --json check`).

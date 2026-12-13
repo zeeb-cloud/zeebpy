@@ -15,6 +15,9 @@ class ArticleViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated]
 ```
 
+Relationship-based checks against OpenFGA (`FGAPermission`, the optional
+`fga` extra) are described in [Authorization with OpenFGA](../fga/index.md).
+
 ## Built-in Permission Classes
 
 ### AllowAny

@@ -463,6 +463,30 @@ class ServerException(ZeebException):
         )
 
 
+class ServiceUnavailableException(ZeebException):
+    """A service the request depends on gave no answer (503).
+
+    For a dependency that is down or too slow — an authorization server, say —
+    where answering 403 or 500 would misstate what happened: the request may
+    well be allowed and valid, it just cannot be decided now.
+    """
+
+    def __init__(
+        self,
+        code: str | ErrorCode = ErrorCode.SERVER_UNAVAILABLE,
+        message: str = "Service temporarily unavailable",
+        details: list[ErrorDetail] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            details=details,
+            status_code=503,
+            headers=headers,
+        )
+
+
 class MethodNotAllowedException(ZeebException):
     """Method not allowed exception."""
 

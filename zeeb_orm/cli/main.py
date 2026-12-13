@@ -26,6 +26,7 @@ Commands:
     shell                   Start interactive Python shell
     runserver [host:port]   Start development server
     init                    Initialize migrations in an existing project
+    fga migrate|check-model Write or verify the OpenFGA model (zeebpy[fga])
 
 Commands that report a result accept ``--json``: they then print exactly one
 object with ``success``/``message``/``data`` on stdout — the same envelope the
@@ -54,6 +55,7 @@ COMMANDS: tuple[str, ...] = (
     "createsuperuser",
     "check",
     "init",
+    "fga",
 )
 
 #: Subcommands that emit the machine-readable envelope. The interactive and
@@ -71,6 +73,7 @@ JSON_COMMANDS: frozenset[str] = frozenset(
         "frontend-brief",
         "generate-client",
         "check",
+        "fga",
     }
 )
 
@@ -312,6 +315,22 @@ def build_parser(prog_name: str = "zeeb-manage") -> argparse.ArgumentParser:
     sp_init = subparsers.add_parser("init", help="Initialize migrations for a project")
     sp_init.add_argument("--directory", "-d", default="migrations", help="Migrations directory")
 
+    # fga (needs the "fga" extra; the extra is imported only when it runs)
+    sp_fga = subparsers.add_parser(
+        "fga", parents=[json_flag], help="Write or verify the OpenFGA authorization model"
+    )
+    sp_fga.add_argument(
+        "action",
+        choices=("migrate", "check-model"),
+        help="migrate: write the model if it changed; check-model: fail if it differs",
+    )
+    sp_fga.add_argument(
+        "--model", default=None, help="Model JSON file (default: settings.FGA_MODEL_FILE)"
+    )
+    sp_fga.add_argument(
+        "--store", default=None, help="Store name (default: settings.FGA_STORE_NAME)"
+    )
+
     return parser
 
 
@@ -421,6 +440,10 @@ def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser, as_json
     elif args.command == "init":
         from zeeb_orm.cli.commands.migrate import run_init
         return run_init(args.directory)
+
+    elif args.command == "fga":
+        from zeeb_orm.cli.commands.fga import run_fga
+        return run_fga(args.action, args.model, args.store, json_output=as_json)
 
     else:
         parser.print_help()

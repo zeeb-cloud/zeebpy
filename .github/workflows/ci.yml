@@ -31,13 +31,13 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: requirements-ci.txt
-      - run: pip install -e ".[all,dev]" -c requirements-ci.txt
+      - run: pip install -e ".[all,fga,dev]" -c requirements-ci.txt
       - run: ruff check .
       # mypy is advisory (metaclass-heavy internals), but its findings may
       # only go down: lower .mypy-baseline when you fix some.
       - name: mypy findings do not grow
         run: |
-          found=$(mypy zeeb_orm zeeb_api zeeb_agents zeeb_adapter | tail -1 | grep -oE '^Found [0-9]+' | grep -oE '[0-9]+' || echo 0)
+          found=$(mypy zeeb_orm zeeb_api zeeb_agents zeeb_adapter zeeb_fga | tail -1 | grep -oE '^Found [0-9]+' | grep -oE '[0-9]+' || echo 0)
           baseline=$(cat .mypy-baseline)
           echo "mypy: $found findings (baseline $baseline)"
           test "$found" -le "$baseline"
@@ -86,7 +86,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: requirements-ci.txt
-      - run: pip install -e ".[all,dev]" -c requirements-ci.txt
+      - run: pip install -e ".[all,fga,dev]" -c requirements-ci.txt
       - run: pytest -n auto
 
   # The rest of the suite runs on SQLite; this runs the dialect conformance
@@ -130,7 +130,32 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-ci.txt
-      - run: pip install -e ".[all,dev]" -c requirements-ci.txt
+      - run: pip install -e ".[all,fga,dev]" -c requirements-ci.txt
       - run: pytest tests/test_dialect_conformance.py -v
         env:
           ZEEB_TEST_DATABASE_URL: ${{ matrix.url }}
+      # zeeb_fga against a real OpenFGA server (in memory, preshared key),
+      # pinned by digest. Once is enough: it does not depend on the database.
+      - name: Start OpenFGA
+        if: matrix.database == 'postgres'
+        run: |
+          docker run -d --name openfga -p 127.0.0.1:18080:8080 \
+            openfga/openfga:v1.23.1@sha256:f13741663ffebe9ad606fe9f6ed8b38120f55555cf91cdc6e7f322f642517f54 \
+            run --datastore-engine memory --authn-method preshared --authn-preshared-keys ci-key
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:18080/healthz && exit 0
+            sleep 1
+          done
+          docker logs openfga
+          exit 1
+      - name: zeeb_fga against OpenFGA
+        if: matrix.database == 'postgres'
+        shell: bash
+        run: |
+          set -o pipefail
+          pytest tests/test_fga_real_server.py -v -rs | tee "$RUNNER_TEMP/fga.txt"
+          # A skip here means the server was not found: fail rather than pass on nothing.
+          ! grep -q SKIPPED "$RUNNER_TEMP/fga.txt"
+        env:
+          ZEEB_TEST_OPENFGA_URL: http://127.0.0.1:18080
+          ZEEB_TEST_OPENFGA_KEY: ci-key

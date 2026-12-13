@@ -32,7 +32,7 @@ puzzle. With `requirements-ci.txt`:
 - `dependencies.yml` still tests the unpinned world every week, in both
   directions (latest and lowest), so the floors stay honest.
 
-Developers do not need the file. `pip install -e ".[all,dev]"` stays the
+Developers do not need the file. `pip install -e ".[all,fga,dev]"` stays the
 local workflow; pass `-c requirements-ci.txt` to reproduce CI exactly.
 
 ## When you change `pyproject.toml`
