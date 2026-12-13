@@ -54,6 +54,8 @@ def test_manifest_declares_runtime_guards_and_supplements():
     runtime = manifest["runtime"]
     assert runtime["healthcheck_path"] == "/health" and runtime["port"] == 8000
     assert "{package}" in " ".join(runtime["start_command"])
+    # Behind a host's route prefix (--root-path) the API sits at /v1; the scaffold reads it from the env.
+    assert runtime["environment"] == {"API_PREFIX": "/v1"}
     guards = manifest["guards"]
     assert guards["skeleton_files"] and guards["generated_files"]["models.py"]
     assert "django" in guards["foreign_import_roots"]
