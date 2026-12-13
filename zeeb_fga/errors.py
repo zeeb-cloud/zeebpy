@@ -8,6 +8,8 @@ and it never reports the failure as a plain "denied" either.
 
 from __future__ import annotations
 
+__all__ = ["FGAUnavailable", "REASONS"]
+
 #: Why no answer came back.
 #:
 #: - ``timeout``: the call ran out of time, or there was too little left to send it.

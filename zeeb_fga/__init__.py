@@ -26,8 +26,11 @@ _EXPORTS = {
     "FGAUnavailable": "errors",
     "TupleKey": "types",
     "CheckItem": "types",
+    "TupleChange": "types",
+    "ChangesPage": "types",
     # client (needs the SDK)
     "FGAClient": "client",
+    "client_from_settings": "client",
 }
 
 __all__ = list(_EXPORTS)

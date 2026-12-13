@@ -100,6 +100,23 @@ OAUTH_ALLOWED_REDIRECT_HOSTS = []
 # are accepted as Bearer tokens by JWTAuthMiddleware.
 OAUTH_ACCEPT_EXTERNAL_TOKENS = []
 
+# FGA (requires the "fga" extra: pip install zeebpy[fga])
+# zeeb_fga.client_from_settings() builds its client from these.
+# The OpenFGA server's HTTP API, e.g. "https://fga.internal:8080".
+FGA_API_URL = ""
+# Its preshared key (sent as a bearer token). Empty sends none.
+FGA_API_KEY = ""
+# The store's name; the client looks its id up once.
+FGA_STORE_NAME = ""
+# A CA bundle for a server behind a private CA. Empty uses the system's trust.
+FGA_CA_FILE = ""
+# The longest one call may take, retries included; a caller's deadline can cap it further.
+FGA_TIMEOUT_SECONDS = 2.0
+# Retries of a 429/5xx or a lost connection, inside the timeout.
+FGA_MAX_RETRIES = 1
+# The model JSON `manage.py fga migrate` writes and `fga check-model` compares.
+FGA_MODEL_FILE = ""
+
 # CORS settings
 CORS_ALLOW_ORIGINS = []
 # For frontends whose hostname changes per build (preview deployments on

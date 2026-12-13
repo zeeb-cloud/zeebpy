@@ -763,6 +763,13 @@ generated project sets most of them from the environment — see
 | `OAUTH_SUCCESS_REDIRECT` | `None` | Where to send the browser after a successful login |
 | `OAUTH_ALLOWED_REDIRECT_HOSTS` | `[]` | Hosts a caller may request a redirect to |
 | `OAUTH_ACCEPT_EXTERNAL_TOKENS` | `[]` | Providers whose bearer tokens are accepted directly |
+| `FGA_API_URL` | `""` | The OpenFGA server's HTTP API (the `fga` extra, see [Authorization with OpenFGA](../fga/index.md)) |
+| `FGA_API_KEY` | `""` | Its preshared key, sent as a bearer token; empty sends none |
+| `FGA_STORE_NAME` | `""` | The store's name; its id is looked up once per client |
+| `FGA_CA_FILE` | `""` | A CA bundle for a server behind a private CA; empty uses the system's trust |
+| `FGA_TIMEOUT_SECONDS` | `2.0` | The longest one call may take, retries included; a caller's deadline can cap it further |
+| `FGA_MAX_RETRIES` | `1` | Retries of a 429/5xx or a lost connection, inside the timeout |
+| `FGA_MODEL_FILE` | `""` | The model JSON `manage.py fga migrate` writes and `fga check-model` compares |
 | `OAUTH_TRUST_TOKEN_ROLES` | `False` | Let an accepted external token with no linked local account carry its `roles` / `is_staff` / `is_superuser` claims. Never honoured for a multi-tenant Azure provider without `allowed_tenants`; per provider: `trust_token_roles=` (see [OAuth](../api/oauth.md#roles-from-external-tokens)) |
 | `OAUTH_JWKS_REFETCH_COOLDOWN_SECONDS` | `60` | Minimum interval between JWKS refetches forced by an unknown `kid`; per provider: `jwks_refetch_cooldown_seconds=` |
 | `CORS_ALLOW_ORIGINS` | `[]` | Allowed CORS origins (the middleware is skipped when this and the regex are both empty) |
