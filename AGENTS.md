@@ -54,7 +54,7 @@ zeeb startproject <name>
 zeeb-manage startapp <name> [--model <Name>] | init | makemigrations | migrate |
             showmigrations | squashmigrations | showurls | inspect |
             frontend-brief | generate-client | createsuperuser | check | shell |
-            runserver
+            runserver | fga migrate|check-model
 ```
 
 `zeeb_orm/cli/main.py` owns `build_parser()` and the `COMMANDS` tuple — the

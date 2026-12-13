@@ -380,6 +380,7 @@ The three packages ship together and depend on each other in one direction only:
 | `zeeb-manage showurls` / `inspect` | Every route; the project as structured data |
 | `zeeb-manage frontend-brief` | A brief of the API contract for a frontend (or the agent building one) |
 | `zeeb-manage createsuperuser` / `check` / `shell` / `runserver` | Everyday management |
+| `zeeb-manage fga migrate` / `fga check-model` | Write or verify the OpenFGA model (the `fga` extra) |
 
 Commands that report a result accept `--json` and return the same
 `success`/`message`/`data` envelope as the agent tools. See [CLI commands](docs/cli/commands.md).

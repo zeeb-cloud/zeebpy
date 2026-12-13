@@ -136,3 +136,110 @@ async def test_the_model_round_trips():
             ("user", None),
             ("team", "member"),
         ]
+
+
+#: Every shape the server stores with defaults of its own: a wildcard, a
+#: computed userset, a tuple-to-userset, a union and a condition.
+RICH_MODEL = {
+    "schema_version": "1.1",
+    "type_definitions": [
+        {"type": "user"},
+        {
+            "type": "folder",
+            "relations": {"viewer": {"this": {}}},
+            "metadata": {
+                "relations": {
+                    "viewer": {
+                        "directly_related_user_types": [
+                            {"type": "user"},
+                            {"type": "user", "wildcard": {}},
+                            {"type": "user", "condition": "in_office_hours"},
+                        ]
+                    }
+                }
+            },
+        },
+        {
+            "type": "document",
+            "relations": {
+                "parent": {"this": {}},
+                "owner": {"this": {}},
+                "viewer": {
+                    "union": {
+                        "child": [
+                            {"computedUserset": {"relation": "owner"}},
+                            {
+                                "tupleToUserset": {
+                                    "tupleset": {"relation": "parent"},
+                                    "computedUserset": {"relation": "viewer"},
+                                }
+                            },
+                        ]
+                    }
+                },
+            },
+            "metadata": {
+                "relations": {
+                    "parent": {"directly_related_user_types": [{"type": "folder"}]},
+                    "owner": {"directly_related_user_types": [{"type": "user"}]},
+                    "viewer": {"directly_related_user_types": []},
+                }
+            },
+        },
+    ],
+    "conditions": {
+        "in_office_hours": {
+            "name": "in_office_hours",
+            "expression": "hour >= 8 && hour < 18",
+            "parameters": {"hour": {"type_name": "TYPE_NAME_INT"}},
+        }
+    },
+}
+
+
+def test_fga_migrate_round_trips_through_a_real_server(tmp_path, capsys):
+    import asyncio
+    import json
+    import os
+    import uuid
+
+    from zeeb_api.conf import settings
+    from zeeb_orm.cli.commands.fga import run_fga
+
+    model_file = tmp_path / "model.json"
+    model_file.write_text(json.dumps(RICH_MODEL))
+    store = f"zeeb-test-cli-{uuid.uuid4().hex}"
+    settings.FGA_API_URL = os.environ["ZEEB_TEST_OPENFGA_URL"]
+    settings.FGA_API_KEY = os.environ.get("ZEEB_TEST_OPENFGA_KEY", "")
+    settings.FGA_STORE_NAME = store
+    settings.FGA_TIMEOUT_SECONDS = 10.0
+
+    def run(action: str) -> tuple[int, dict]:
+        code = run_fga(action, str(model_file), None, json_output=True)
+        return code, json.loads(capsys.readouterr().out)
+
+    try:
+        assert run("check-model")[0] == 1  # no store yet
+        code, first = run("migrate")
+        assert code == 0, first
+        assert first["data"]["changed"] is True
+        code, second = run("migrate")
+        assert code == 0, second
+        # What the server stores back must compare equal, or every deploy writes a model.
+        assert second["data"] == {**first["data"], "changed": False}
+        code, checked = run("check-model")
+        assert code == 0, checked
+    finally:
+
+        async def cleanup() -> None:
+            fga = FGAClient(
+                api_url=settings.FGA_API_URL, api_key=settings.FGA_API_KEY, store_name=store
+            )
+            try:
+                await fga.delete_store()
+            except FGAUnavailable:
+                pass
+            finally:
+                await fga.aclose()
+
+        asyncio.run(cleanup())

@@ -25,6 +25,8 @@ using `FGAClient` without the SDK raises an `ImportError` that names
 | `FGAClient` | The async client of one OpenFGA store |
 | `client_from_settings` | An `FGAClient` built from the `FGA_*` settings |
 | `FGAPermission` | A viewset permission class that checks the route's object |
+| `canonical_model` | A model with the server's proto defaults dropped and types sorted, for comparing |
+| `model_differences` | The types (and `schema_version`, `condition:<name>`) in which two models differ |
 | `FGAUnavailable` | The one error the client raises: no usable answer |
 | `TupleKey` | A relationship tuple: `user`, `relation`, `object` |
 | `CheckItem` | One check of a batch, answered under its `correlation_id` |
@@ -164,6 +166,21 @@ Override any part on the subclass:
 
 A subclass without `relation` or `object_type` raises `TypeError` when the
 viewset builds it.
+
+## The model: `manage.py fga`
+
+`python manage.py fga migrate` makes the store hold the model file
+(`FGA_MODEL_FILE`, the JSON of `fga model transform`): it creates the store
+when none has the name and writes the model only when the store's newest
+model differs. `python manage.py fga check-model` fails when they differ and
+names the differing types. Run `migrate` in the deploy step that precedes the
+services that check; see [Commands](../cli/commands.md#fga).
+
+A model read back from the server is not what was written byte for byte: the
+server adds empty proto defaults (`condition: ""`, `module: ""`) and keeps the
+written type order. `canonical_model(model)` drops both (keeping the
+meaningful empty `this: {}` and `wildcard: {}`), and
+`model_differences(current, wanted)` lists what differs.
 
 ## Testing
 

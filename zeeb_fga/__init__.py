@@ -31,6 +31,9 @@ _EXPORTS = {
     # client (needs the SDK)
     "FGAClient": "client",
     "client_from_settings": "client",
+    # model comparison (no SDK needed)
+    "canonical_model": "model",
+    "model_differences": "model",
     # viewset permission (needs zeeb_api, not the SDK)
     "FGAPermission": "permissions",
 }

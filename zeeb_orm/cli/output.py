@@ -46,6 +46,8 @@ CLI_ERROR_CODES = frozenset(
         "dependency_missing",
         "permission_denied",
         "partial_failure",
+        "server_not_reachable",
+        "verification_failed",
     }
 )
 
