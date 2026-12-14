@@ -27,6 +27,12 @@ route_prefix_args = ["--root-path", "{route_prefix}"]
 honours_route_prefix = true
 database_driver = "asyncpg"
 
+# Defaults for the app's process environment; a host lets the project's own settings and its own keys win.
+# A host serves the API behind its route prefix (route_prefix_args), so the resources sit under /v1 there:
+# public URLs stay <prefix>/v1/..., the docs and the schema <prefix>/docs and <prefix>/openapi.json.
+[runtime.environment]
+API_PREFIX = "/v1"
+
 [guards]
 foreign_import_roots = ["django", "rest_framework"]
 # The package skeleton a project's own code must not delete.
