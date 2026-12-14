@@ -197,7 +197,7 @@ requests==2.34.2
     #   pip-audit
 rich==15.0.0
     # via pip-audit
-ruff==0.17.6
+ruff==0.17.7
     # via zeebpy (pyproject.toml)
 sortedcontainers==2.4.0
     # via cyclonedx-python-lib
@@ -237,7 +237,7 @@ urllib3==2.8.0
     # via
     #   openfga-sdk
     #   requests
-uv==0.13.13
+uv==0.13.14
     # via zeebpy (pyproject.toml)
 uvicorn==0.56.0
     # via zeebpy (pyproject.toml)
