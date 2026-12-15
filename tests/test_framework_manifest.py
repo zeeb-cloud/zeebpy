@@ -15,8 +15,8 @@ _MANIFEST = _ROOT / "framework-port.toml"
 #: The adapter-port's group names (names only: which operations a group holds is
 #: the port's own table, and the contract snapshot already pins every operation).
 _PORT_GROUPS = {
-    "core", "functions", "tests", "auth", "users", "config", "logs", "deploy",
-    "data", "migrations", "rollback", "renames",
+    "core", "http_resources", "functions", "tests", "auth", "users", "config",
+    "logs", "deploy", "data", "migrations", "rollback", "renames",
 }  # fmt: skip
 
 
@@ -41,6 +41,9 @@ def test_manifest_parses_and_names_the_adapter_module():
     groups = framework["adapter_groups"]
     assert "core" in groups and len(set(groups)) == len(groups)
     assert set(groups) <= _PORT_GROUPS
+    # The port's core is what every framework does; serving resources and migrating
+    # are groups of their own, and zeebpy declares both.
+    assert {"http_resources", "migrations"} <= set(groups)
     # every operation of the snapshot is on the module, and is a coroutine function
     snapshot = json.loads((_ROOT / "tests/contract/zeeb_adapter.json").read_text())
     operations = [name for name in snapshot if not name.startswith("shapes.")]
