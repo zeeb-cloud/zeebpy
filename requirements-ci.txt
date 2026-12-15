@@ -181,7 +181,7 @@ pytest-asyncio==1.5.0
     # via zeebpy (pyproject.toml)
 pytest-cov==7.1.0
     # via zeebpy (pyproject.toml)
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
     # via zeebpy (pyproject.toml)
 python-dateutil==4.0.0
     # via openfga-sdk
