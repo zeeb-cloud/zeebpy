@@ -28,7 +28,8 @@ using `FGAClient` without the SDK raises an `ImportError` that names
 | `canonical_model` | A model with the server's proto defaults dropped and types sorted, for comparing |
 | `model_differences` | The types (and `schema_version`, `condition:<name>`) in which two models differ |
 | `FGAUnavailable` | The one error the client raises: no usable answer |
-| `TupleKey` | A relationship tuple: `user`, `relation`, `object` |
+| `TupleKey` | A relationship tuple: `user`, `relation`, `object`, and an optional `condition` |
+| `TupleCondition` | A condition stored with a tuple: its `name` in the model and its parameters (`context`) |
 | `CheckItem` | One check of a batch, answered under its `correlation_id` |
 | `TupleChange` | One entry of the change log: `tuple_key`, `operation` (`write`/`delete`), `timestamp` |
 | `ChangesPage` | A page of the change log: `changes` and the `continuation_token` for the next |
@@ -72,10 +73,10 @@ app.state.fga = client_from_settings(deadline=current_deadline)
 
 | Method | Does |
 |---|---|
-| `check(user, relation, object, *, consistency="MINIMIZE_LATENCY")` | `True` when the user holds the relation |
-| `batch_check(items)` | `{correlation_id: bool}` for a sequence of `CheckItem`; sent in requests of `MAX_CHECKS_PER_BATCH` (50), concurrently |
-| `list_objects(user, relation, type)` | The `"<type>:<id>"` objects the user holds the relation on (the server stops at 1000; check known ids with `batch_check` when there can be more) |
-| `list_users(object, relation, user_types)` | The users holding the relation, among `user_types` such as `["user", "team#member"]`: `"user:<id>"`, `"team:<id>#member"`, `"user:*"` |
+| `check(user, relation, object, *, consistency="MINIMIZE_LATENCY", context=None)` | `True` when the user holds the relation |
+| `batch_check(items, *, context=None)` | `{correlation_id: bool}` for a sequence of `CheckItem`; sent in requests of `MAX_CHECKS_PER_BATCH` (50), concurrently |
+| `list_objects(user, relation, type, *, context=None)` | The `"<type>:<id>"` objects the user holds the relation on (the server stops at 1000; check known ids with `batch_check` when there can be more) |
+| `list_users(object, relation, user_types, *, context=None)` | The users holding the relation, among `user_types` such as `["user", "team#member"]`: `"user:<id>"`, `"team:<id>#member"`, `"user:*"` |
 | `read(*, user=None, relation=None, object=None, page_size=100)` | An async iterator of the stored `TupleKey`s, following continuation tokens |
 | `write(writes=(), deletes=(), *, on_duplicate="error", on_missing="error")` | One transaction of at most `MAX_TUPLES_PER_WRITE` (100) tuples; more raise `ValueError` |
 | `write_chunked(writes=(), deletes=())` | Any number of tuples in chunks of 100, not transactional; returns `(done, total)` |
@@ -98,6 +99,55 @@ again. It stops at the first chunk that fails: the first `done` tuples of
 
 Requests carry no `authorization_model_id`, so the server answers with its
 newest model, and writing a model takes effect for every client at once.
+
+### Conditions and context
+
+A tuple may carry a condition of the model, with the parameters stored
+beside it; a query supplies the rest of the parameters as its context, and
+the condition decides whether the tuple counts. A grant that ends by itself:
+
+```text
+condition not_expired(current_time: timestamp, expires_at: timestamp) {
+  current_time < expires_at
+}
+type document
+  relations
+    define viewer: [user, user with not_expired]
+```
+
+```python
+from datetime import UTC, datetime
+
+from zeeb_fga import FGAClient, TupleCondition, TupleKey
+
+
+def now() -> dict[str, str]:
+    return {"current_time": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
+fga = FGAClient(api_url=..., api_key=..., store_name="app", context=now)
+ends = TupleCondition.of("not_expired", expires_at="2027-01-01T00:00:00Z")
+await fga.write([TupleKey("user:42", "viewer", "document:7", ends)])
+await fga.check("user:42", "viewer", "document:7")  # True until 2027
+```
+
+- `TupleCondition.of(name, **parameters)` builds one; `context` is a tuple of
+  `(name, value)` pairs sorted by name, so equal conditions hash alike.
+  Timestamps are RFC 3339 strings, durations strings such as `"1h"`.
+- The condition is part of a `TupleKey`'s identity; `key` is the
+  `(user, relation, object)` OpenFGA stores one tuple under, and
+  `without_condition()` drops it. `read` returns each tuple with the condition
+  it was stored with.
+- The client's `context` hook (also `client_from_settings(context=...)`) is
+  called anew for every check, batch check, list objects and list users, and
+  a call's own `context=` is merged over it. A hook that raises is
+  `FGAUnavailable("invalid")` and nothing is sent.
+- A delete names the key alone. OpenFGA refuses a write of a key that is
+  stored under another condition (even with `on_duplicate="ignore"`) and a
+  request that deletes and writes the same key, so changing a tuple's
+  condition is a delete, then a write.
+- A check that meets a condition whose parameters it did not supply never
+  allows: the server answers an error (`FGAUnavailable`) or `False`.
 
 ### Failures and time
 
@@ -211,7 +261,10 @@ assert ("check", "user:42", "editor", "document:7") in fga.calls
 
 Its `write` keeps the server's rules: at most 100 tuples, a duplicate write
 or a missing delete refused unless `on_duplicate`/`on_missing` is `ignore`,
-and nothing of a refused write applied.
+and nothing of a refused write applied. Tuples keep their condition, a delete
+names the key, and a key written under another condition (or written and
+deleted in one request) is refused. The context of every query that carried
+one is recorded in `contexts`.
 
 ### `temporary_store` and `requires_openfga`
 
