@@ -43,7 +43,10 @@ class TupleCondition:
     @classmethod
     def of(cls, name: str, **context: ContextValue | list[Scalar]) -> TupleCondition:
         """``TupleCondition.of("not_expired", expires_at="2027-01-01T00:00:00Z")``."""
-        return cls(name, tuple(context.items()))
+        return cls(
+            name,
+            tuple((key, tuple(v) if isinstance(v, list) else v) for key, v in context.items()),
+        )
 
     def as_dict(self) -> dict[str, Scalar | list[Scalar]]:
         """The parameters as the JSON object OpenFGA stores (a list parameter as a list)."""
