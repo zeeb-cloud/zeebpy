@@ -20,7 +20,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from zeeb_fga import CheckItem, FGAClient, FGAUnavailable, TupleKey
+from zeeb_fga import CheckItem, FGAClient, FGAUnavailable, TupleCondition, TupleKey
 from zeeb_fga.client import client_from_settings
 
 STORE_ID = "01" + "0" * 20 + "STRE"
@@ -514,3 +514,170 @@ def test_client_from_settings_needs_a_url_and_a_store():
 
     with pytest.raises(ImproperlyConfigured, match="FGA_API_URL"):
         client_from_settings(Settings())
+
+
+# ------------------------------------------------- conditions and contexts
+
+LATER = "2030-01-01T00:00:00Z"
+
+
+async def test_a_written_tuple_carries_its_condition_and_a_deleted_one_none(stub, make_client):
+    stub.on("POST", "write", lambda request: (200, {}))
+    condition = TupleCondition.of("not_expired", expires_at=LATER)
+
+    await make_client().write(
+        writes=[TupleKey("user:1", "viewer", "document:1", condition)],
+        deletes=[TupleKey("user:2", "viewer", "document:1", condition)],
+    )
+
+    (sent,) = stub.sent("write")
+    assert sent.body["writes"]["tuple_keys"] == [
+        {
+            "user": "user:1",
+            "relation": "viewer",
+            "object": "document:1",
+            "condition": {"name": "not_expired", "context": {"expires_at": LATER}},
+        }
+    ]
+    assert sent.body["deletes"]["tuple_keys"] == [
+        {"user": "user:2", "relation": "viewer", "object": "document:1"}
+    ]
+
+
+async def test_read_returns_the_stored_condition(stub, make_client):
+    stub.on(
+        "POST",
+        "read",
+        lambda request: (
+            200,
+            {
+                "tuples": [
+                    {
+                        "key": {
+                            "user": "user:1",
+                            "relation": "viewer",
+                            "object": "document:1",
+                            "condition": {"name": "not_expired", "context": {"expires_at": LATER}},
+                        },
+                        "timestamp": "2026-12-13T10:00:00Z",
+                    },
+                    {
+                        "key": {"user": "user:2", "relation": "viewer", "object": "document:1"},
+                        "timestamp": "2026-12-13T10:00:00Z",
+                    },
+                ],
+                "continuation_token": "",
+            },
+        ),
+    )
+
+    read = [t async for t in make_client().read(object="document:1")]
+
+    assert read == [
+        TupleKey(
+            "user:1", "viewer", "document:1", TupleCondition.of("not_expired", expires_at=LATER)
+        ),
+        TupleKey("user:2", "viewer", "document:1"),
+    ]
+
+
+async def test_the_clients_context_goes_with_every_query(stub, make_client):
+    stub.on("POST", "check", lambda request: (200, {"allowed": True}))
+    stub.on(
+        "POST",
+        "batch-check",
+        lambda request: (
+            200,
+            {"result": {i["correlation_id"]: {"allowed": True} for i in request.body["checks"]}},
+        ),
+    )
+    stub.on("POST", "list-objects", lambda request: (200, {"objects": ["document:1"]}))
+    stub.on("POST", "list-users", lambda request: (200, {"users": []}))
+    calls = []
+
+    def context():
+        calls.append(1)
+        return {"current_time": "2026-12-18T10:00:00Z"}
+
+    client = make_client(context=context)
+
+    await client.check("user:1", "viewer", "document:1")
+    await client.batch_check([CheckItem("user:1", "viewer", "document:1", "a")])
+    await client.list_objects("user:1", "viewer", "document")
+    await client.list_users("document:1", "viewer", ["user"])
+
+    for endpoint in ("check", "list-objects", "list-users"):
+        (sent,) = stub.sent(endpoint)
+        assert sent.body["context"] == {"current_time": "2026-12-18T10:00:00Z"}, endpoint
+    (batch,) = stub.sent("batch-check")
+    assert batch.body["checks"][0]["context"] == {"current_time": "2026-12-18T10:00:00Z"}
+    assert len(calls) == 4  # read anew for every query, never kept
+
+
+async def test_a_calls_context_is_merged_over_the_clients(stub, make_client):
+    stub.on("POST", "check", lambda request: (200, {"allowed": False}))
+    client = make_client(context=lambda: {"current_time": "2026-12-18T10:00:00Z", "ip": "a"})
+
+    await client.check("user:1", "viewer", "document:1", context={"ip": "b"})
+
+    (sent,) = stub.sent("check")
+    assert sent.body["context"] == {"current_time": "2026-12-18T10:00:00Z", "ip": "b"}
+
+
+async def test_without_any_context_none_is_sent(stub, make_client):
+    stub.on("POST", "check", lambda request: (200, {"allowed": True}))
+
+    await make_client().check("user:1", "viewer", "document:1")
+
+    (sent,) = stub.sent("check")
+    assert "context" not in sent.body
+
+
+async def test_a_context_hook_that_fails_is_unavailable_not_an_answer(stub, make_client):
+    stub.on("POST", "check", lambda request: (200, {"allowed": True}))
+
+    def broken():
+        raise RuntimeError("no clock")
+
+    with pytest.raises(FGAUnavailable) as info:
+        await make_client(context=broken).check("user:1", "viewer", "document:1")
+    assert info.value.reason == "invalid"
+    assert stub.sent("check") == []
+
+
+async def test_read_keeps_a_list_parameter_hashable(stub, make_client):
+    # A condition's parameter may be a list (``list<string>``): the tuple read back must still
+    # be usable as a set member, as every other one is.
+    stub.on(
+        "POST",
+        "read",
+        lambda request: (
+            200,
+            {
+                "tuples": [
+                    {
+                        "key": {
+                            "user": "user:1",
+                            "relation": "viewer",
+                            "object": "document:1",
+                            "condition": {"name": "from_ips", "context": {"cidrs": ["10.0.0.0/8"]}},
+                        },
+                        "timestamp": "2026-12-13T10:00:00Z",
+                    }
+                ],
+                "continuation_token": "",
+            },
+        ),
+    )
+
+    read = [t async for t in make_client().read(object="document:1")]
+
+    assert {*read} == {
+        TupleKey(
+            "user:1",
+            "viewer",
+            "document:1",
+            TupleCondition("from_ips", (("cidrs", ("10.0.0.0/8",)),)),
+        )
+    }
+    assert read[0].condition.as_dict() == {"cidrs": ["10.0.0.0/8"]}

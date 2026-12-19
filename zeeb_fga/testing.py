@@ -4,9 +4,10 @@ Two tools, for two kinds of test:
 
 - :class:`RecordingFGA` — a fake with the methods of
   :class:`~zeeb_fga.client.FGAClient`, for unit tests. Checks are answered
-  from an allow-set the test fills; every call and every written tuple is
-  recorded; :meth:`RecordingFGA.fail_with` makes every call fail as an
-  unreachable server would. It does **not** evaluate a model: what a model
+  from an allow-set the test fills; every call, every written tuple (with its
+  condition) and every query's context is recorded;
+  :meth:`RecordingFGA.fail_with` makes every call fail as an unreachable
+  server would. It does **not** evaluate a model: what a model
   means is tested with OpenFGA's own ``fga model test``, not re-implemented
   here.
 - :func:`temporary_store` — a store of its own on a real server, for
@@ -23,7 +24,7 @@ from __future__ import annotations
 import itertools
 import os
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -65,7 +66,9 @@ class RecordingFGA:
 
     Attributes:
         calls: Every call, in order, as ``(method, *arguments)``.
-        tuples: The tuples written and not deleted since.
+        tuples: The tuples written and not deleted since, with their conditions.
+        contexts: The context of every query that carried one, in order
+            (the client's would-be hook is the test's to pass per call).
         store_name: The store name the fake pretends to serve.
     """
 
@@ -73,6 +76,7 @@ class RecordingFGA:
         self.store_name = store_name
         self.calls: list[tuple[Any, ...]] = []
         self.tuples: set[TupleKey] = set()
+        self.contexts: list[dict[str, Any]] = []
         self._allowed: set[tuple[str, str, str]] = set()
         self._allow_all = False
         self._failure: str | None = None
@@ -105,31 +109,59 @@ class RecordingFGA:
     def _is_allowed(self, user: str, relation: str, object: str) -> bool:
         return self._allow_all or (user, relation, object) in self._allowed
 
+    def _saw(self, context: Mapping[str, Any] | None) -> None:
+        if context:
+            self.contexts.append(dict(context))
+
+    def _stored(self, key: tuple[str, str, str]) -> TupleKey | None:
+        return next((t for t in self.tuples if t.key == key), None)
+
     # ----------------------------------------------------------------- checks
 
     async def check(
-        self, user: str, relation: str, object: str, *, consistency: str = "MINIMIZE_LATENCY"
+        self,
+        user: str,
+        relation: str,
+        object: str,
+        *,
+        consistency: str = "MINIMIZE_LATENCY",
+        context: Mapping[str, Any] | None = None,
     ) -> bool:
         """``True`` when the triple was allowed (or every check is)."""
         self._record("check", user, relation, object)
+        self._saw(context)
         return self._is_allowed(user, relation, object)
 
-    async def batch_check(self, items: Sequence[CheckItem]) -> dict[str, bool]:
+    async def batch_check(
+        self, items: Sequence[CheckItem], *, context: Mapping[str, Any] | None = None
+    ) -> dict[str, bool]:
         """Each item's answer, keyed by its ``correlation_id``."""
         self._record("batch_check", tuple(items))
+        self._saw(context)
         return {i.correlation_id: self._is_allowed(i.user, i.relation, i.object) for i in items}
 
-    async def list_objects(self, user: str, relation: str, type: str) -> list[str]:
+    async def list_objects(
+        self, user: str, relation: str, type: str, *, context: Mapping[str, Any] | None = None
+    ) -> list[str]:
         """The allowed objects of *type* for *user* and *relation*."""
         self._record("list_objects", user, relation, type)
+        self._saw(context)
         prefix = f"{type}:"
         return sorted(
             o for u, r, o in self._allowed if u == user and r == relation and o.startswith(prefix)
         )
 
-    async def list_users(self, object: str, relation: str, user_types: Sequence[str]) -> list[str]:
+    async def list_users(
+        self,
+        object: str,
+        relation: str,
+        user_types: Sequence[str],
+        *,
+        context: Mapping[str, Any] | None = None,
+    ) -> list[str]:
         """The allowed users of *object* and *relation*, among *user_types*."""
         self._record("list_users", object, relation, tuple(user_types))
+        self._saw(context)
 
         def wanted(user: str) -> bool:
             kind = user.split(":", 1)[0]
@@ -164,25 +196,38 @@ class RecordingFGA:
         on_duplicate: str = "error",
         on_missing: str = "error",
     ) -> None:
-        """Apply one transaction, refusing it whole as the server would."""
+        """Apply one transaction, refusing it whole as the server would.
+
+        As on the server, a tuple is identified by its key (user, relation,
+        object): a delete names the key, a write of a key stored under another
+        condition is refused even with ``ignore``, and so is a key both
+        deleted and written in one request.
+        """
         if len(writes) + len(deletes) > _MAX_TUPLES_PER_WRITE:
             raise ValueError(
                 f"write: {len(writes) + len(deletes)} tuples, at most "
                 f"{_MAX_TUPLES_PER_WRITE} per transaction; use write_chunked()"
             )
         self._record("write", tuple(writes), tuple(deletes))
+        if {t.key for t in writes} & {t.key for t in deletes}:
+            raise FGAUnavailable("invalid", "a tuple is both written and deleted")
+        for t in writes:
+            stored = self._stored(t.key)
+            if stored is not None and stored != t:
+                raise FGAUnavailable("invalid", "the tuple exists with another condition")
         if on_duplicate == "error" and any(t in self.tuples for t in writes):
             raise FGAUnavailable("invalid", "a tuple to write already exists")
-        if on_missing == "error" and any(t not in self.tuples for t in deletes):
+        if on_missing == "error" and any(self._stored(t.key) is None for t in deletes):
             raise FGAUnavailable("invalid", "a tuple to delete does not exist")
         for t in writes:
             if t not in self.tuples:
                 self.tuples.add(t)
                 self._changes.append(TupleChange(t, "write", None))
         for t in deletes:
-            if t in self.tuples:
-                self.tuples.discard(t)
-                self._changes.append(TupleChange(t, "delete", None))
+            stored = self._stored(t.key)
+            if stored is not None:
+                self.tuples.discard(stored)
+                self._changes.append(TupleChange(stored, "delete", None))
 
     async def write_chunked(
         self, writes: Sequence[TupleKey] = (), deletes: Sequence[TupleKey] = ()

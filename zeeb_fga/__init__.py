@@ -25,6 +25,7 @@ _EXPORTS = {
     # errors and value types (no SDK needed)
     "FGAUnavailable": "errors",
     "TupleKey": "types",
+    "TupleCondition": "types",
     "CheckItem": "types",
     "TupleChange": "types",
     "ChangesPage": "types",

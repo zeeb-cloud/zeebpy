@@ -17,6 +17,13 @@ Three rules shape every call:
   answers with its latest model: writing a new model takes effect for every
   client at once.
 
+A tuple may carry a condition (:class:`~zeeb_fga.types.TupleCondition`); a
+query (check, batch check, list objects, list users) may carry a *context*,
+the parameters the caller supplies to the conditions it meets. The client's
+own ``context`` hook is read anew for every query and merged under the
+call's, so a value such as the current time is never kept from one query to
+the next.
+
 The store is addressed by name. Its id is looked up on first use and kept for
 the life of the client (it is configuration, not access data: nothing about
 who may do what is ever cached here).
@@ -28,7 +35,7 @@ import asyncio
 import enum
 import logging
 import ssl
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from typing import Any, TypeVar
 
 try:
@@ -54,6 +61,7 @@ try:
     from openfga_sdk.exceptions import ApiException, OpenApiException
     from openfga_sdk.models import CreateStoreRequest, FgaObject, UserTypeFilter
     from openfga_sdk.models.read_request_tuple_key import ReadRequestTupleKey
+    from openfga_sdk.models.relationship_condition import RelationshipCondition
 except ImportError as e:
     raise ModuleNotFoundError(
         "openfga-sdk is required for OpenFGA support. Install it with: pip install zeebpy[fga]",
@@ -61,7 +69,7 @@ except ImportError as e:
     ) from e
 
 from zeeb_fga.errors import FGAUnavailable
-from zeeb_fga.types import ChangesPage, CheckItem, TupleChange, TupleKey
+from zeeb_fga.types import ChangesPage, CheckItem, TupleChange, TupleCondition, TupleKey
 
 __all__ = [
     "FGAClient",
@@ -156,8 +164,32 @@ def _user_string(user: Any) -> str | None:
     return None
 
 
-def _tuples(keys: Sequence[TupleKey]) -> list[Any] | None:
-    return [ClientTuple(user=k.user, relation=k.relation, object=k.object) for k in keys] or None
+def _condition(condition: TupleCondition | None) -> Any:
+    if condition is None:
+        return None
+    return RelationshipCondition(name=condition.name, context=condition.as_dict() or None)
+
+
+def _tuples(keys: Sequence[TupleKey], *, conditions: bool = True) -> list[Any] | None:
+    """The SDK's tuples; a delete names the key alone (OpenFGA deletes by it)."""
+    return [
+        ClientTuple(
+            user=k.user,
+            relation=k.relation,
+            object=k.object,
+            condition=_condition(k.condition) if conditions else None,
+        )
+        for k in keys
+    ] or None
+
+
+def _stored_condition(key: Any) -> TupleCondition | None:
+    """The condition a stored tuple came back with, if any."""
+    stored = getattr(key, "condition", None)
+    if stored is None or not getattr(stored, "name", None):
+        return None
+    context = getattr(stored, "context", None) or {}
+    return TupleCondition(stored.name, tuple(dict(context).items()))
 
 
 class FGAClient:
@@ -177,6 +209,9 @@ class FGAClient:
         transport_factory: Builds the SDK client from its ``ClientConfiguration``
             (default ``openfga_sdk.client.OpenFgaClient``); a seam for tests and
             for wrapping the transport.
+        context: Returns the context every query carries (e.g. the current
+            time for a time-bound condition), read anew for each query; a
+            call's own ``context=`` is merged over it.
     """
 
     def __init__(
@@ -190,6 +225,7 @@ class FGAClient:
         max_retries: int = 1,
         deadline: Callable[[], float | None] | None = None,
         transport_factory: Callable[..., Any] | None = None,
+        context: Callable[[], Mapping[str, Any]] | None = None,
     ) -> None:
         self.api_url = api_url.rstrip("/")
         self.api_key = api_key
@@ -199,6 +235,7 @@ class FGAClient:
         self.max_retries = int(max_retries)
         self.deadline = deadline
         self._transport_factory = transport_factory or OpenFgaClient
+        self.context = context
         self._sdk: Any = None
         self._store_id: str | None = None
 
@@ -238,6 +275,22 @@ class FGAClient:
         if cap < MIN_SEND_SECONDS:
             raise FGAUnavailable("timeout", f"{max(cap, 0.0):.3f}s left, not sent")
         return cap
+
+    def _query_context(self, extra: Mapping[str, Any] | None) -> dict[str, Any] | None:
+        """The context of one query: the client's hook, then the call's own; ``None`` if empty.
+
+        A hook that fails is :class:`FGAUnavailable` (``invalid``) and nothing is sent: a
+        condition evaluated without its parameters must never be what decides.
+        """
+        merged: dict[str, Any] = {}
+        if self.context is not None:
+            try:
+                merged.update(self.context() or {})
+            except Exception as exc:
+                raise FGAUnavailable("invalid", "the query context could not be built", error=exc)
+        if extra:
+            merged.update(extra)
+        return merged or None
 
     async def _call(
         self, operation: Callable[[Any], Awaitable[T]], *, needs_store: bool = True
@@ -332,10 +385,18 @@ class FGAClient:
     # -------------------------------------------------------------------- checks
 
     async def check(
-        self, user: str, relation: str, object: str, *, consistency: str = "MINIMIZE_LATENCY"
+        self,
+        user: str,
+        relation: str,
+        object: str,
+        *,
+        consistency: str = "MINIMIZE_LATENCY",
+        context: Mapping[str, Any] | None = None,
     ) -> bool:
-        """Whether *user* has *relation* on *object*."""
-        request = ClientCheckRequest(user=user, relation=relation, object=object)
+        """Whether *user* has *relation* on *object* (conditions evaluated in *context*)."""
+        request = ClientCheckRequest(
+            user=user, relation=relation, object=object, context=self._query_context(context)
+        )
 
         async def run(sdk: Any) -> bool:
             response = await sdk.check(request, {"consistency": consistency})
@@ -343,7 +404,9 @@ class FGAClient:
 
         return await self._call(run)
 
-    async def batch_check(self, items: Sequence[CheckItem]) -> dict[str, bool]:
+    async def batch_check(
+        self, items: Sequence[CheckItem], *, context: Mapping[str, Any] | None = None
+    ) -> dict[str, bool]:
         """Answer many checks at once, keyed by each item's ``correlation_id``.
 
         Sent in requests of :data:`MAX_CHECKS_PER_BATCH`, concurrently. One
@@ -354,6 +417,7 @@ class FGAClient:
             return {}
         if len({item.correlation_id for item in items}) != len(items):
             raise ValueError("batch_check: correlation ids must be unique")
+        query_context = self._query_context(context)
         request = ClientBatchCheckRequest(
             checks=[
                 ClientBatchCheckItem(
@@ -361,6 +425,7 @@ class FGAClient:
                     relation=i.relation,
                     object=i.object,
                     correlation_id=i.correlation_id,
+                    context=query_context,
                 )
                 for i in items
             ]
@@ -386,13 +451,17 @@ class FGAClient:
 
         return await self._call(run)
 
-    async def list_objects(self, user: str, relation: str, type: str) -> list[str]:
+    async def list_objects(
+        self, user: str, relation: str, type: str, *, context: Mapping[str, Any] | None = None
+    ) -> list[str]:
         """Every object of *type* on which *user* has *relation* (``"<type>:<id>"``).
 
         The server stops at its ``ListObjectsMaxResults`` (1000 by default);
         for a set that can be larger, check known ids with :meth:`batch_check`.
         """
-        request = ClientListObjectsRequest(user=user, relation=relation, type=type)
+        request = ClientListObjectsRequest(
+            user=user, relation=relation, type=type, context=self._query_context(context)
+        )
 
         async def run(sdk: Any) -> list[str]:
             response = await sdk.list_objects(request)
@@ -401,7 +470,12 @@ class FGAClient:
         return await self._call(run)
 
     async def list_users(
-        self, object: str, relation: str, user_types: Sequence[str]
+        self,
+        object: str,
+        relation: str,
+        user_types: Sequence[str],
+        *,
+        context: Mapping[str, Any] | None = None,
     ) -> list[str]:
         """Every user with *relation* on *object*, among *user_types*.
 
@@ -411,11 +485,13 @@ class FGAClient:
         so each type is its own request, sent concurrently under one cap.
         """
         object_type, object_id = _split_object(object)
+        query_context = self._query_context(context)
         requests = [
             ClientListUsersRequest(
                 object=FgaObject(type=object_type, id=object_id),
                 relation=relation,
                 user_filters=[_user_filter(user_type)],
+                context=query_context,
             )
             for user_type in dict.fromkeys(user_types)
         ]
@@ -456,7 +532,8 @@ class FGAClient:
 
             page = await self._call(run)
             for stored in page.tuples or ():
-                yield TupleKey(stored.key.user, stored.key.relation, stored.key.object)
+                found = stored.key
+                yield TupleKey(found.user, found.relation, found.object, _stored_condition(found))
             token = page.continuation_token
             if not token:
                 return
@@ -475,6 +552,12 @@ class FGAClient:
         ``ValueError`` (use :meth:`write_chunked`). ``on_duplicate="ignore"``
         lets a write of an existing tuple succeed, ``on_missing="ignore"`` a
         delete of an absent one.
+
+        A written tuple carries its condition; a deleted one is named by its
+        key alone. OpenFGA holds one tuple per key: writing a key that is
+        stored under another condition is refused even with ``ignore``, and
+        so is one request that deletes and writes the same key. Changing a
+        tuple's condition is a delete, then a write.
         """
         if len(writes) + len(deletes) > MAX_TUPLES_PER_WRITE:
             raise ValueError(
@@ -487,7 +570,9 @@ class FGAClient:
             on_duplicate_writes=ClientWriteRequestOnDuplicateWrites(on_duplicate),
             on_missing_deletes=ClientWriteRequestOnMissingDeletes(on_missing),
         )
-        request = ClientWriteRequest(writes=_tuples(writes), deletes=_tuples(deletes))
+        request = ClientWriteRequest(
+            writes=_tuples(writes), deletes=_tuples(deletes, conditions=False)
+        )
 
         async def run(sdk: Any) -> None:
             await sdk.write(request, {"conflict": conflict})
@@ -537,7 +622,9 @@ class FGAClient:
                 operation = _plain(change.operation)
                 changes.append(
                     TupleChange(
-                        tuple_key=TupleKey(key.user, key.relation, key.object),
+                        tuple_key=TupleKey(
+                            key.user, key.relation, key.object, _stored_condition(key)
+                        ),
                         operation=_OPERATIONS.get(operation, str(operation)),
                         timestamp=change.timestamp,
                     )
@@ -573,7 +660,10 @@ class FGAClient:
 
 
 def client_from_settings(
-    settings: Any = None, *, deadline: Callable[[], float | None] | None = None
+    settings: Any = None,
+    *,
+    deadline: Callable[[], float | None] | None = None,
+    context: Callable[[], Mapping[str, Any]] | None = None,
 ) -> FGAClient:
     """An :class:`FGAClient` configured from the ``FGA_*`` settings.
 
@@ -581,6 +671,7 @@ def client_from_settings(
         settings: An object with the ``FGA_*`` attributes; default the
             project's settings (``zeeb_api.conf.settings``).
         deadline: The caller's deadline hook, passed to the client.
+        context: The context hook every query carries, passed to the client.
 
     Raises:
         ImproperlyConfigured: ``FGA_API_URL`` or ``FGA_STORE_NAME`` is empty.
@@ -602,4 +693,5 @@ def client_from_settings(
         timeout=getattr(settings, "FGA_TIMEOUT_SECONDS", 2.0),
         max_retries=getattr(settings, "FGA_MAX_RETRIES", 1),
         deadline=deadline,
+        context=context,
     )
