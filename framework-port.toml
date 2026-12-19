@@ -20,7 +20,9 @@ start_command = ["uvicorn", "{package}.asgi:app", "--host", "0.0.0.0", "--port",
 healthcheck_path = "/health"
 readiness_path = "/ready"
 port = 8000
-scaffold_command = ["zeeb", "startproject", "{package}"]
+# Run in the directory the project is to live in, which a host has already chosen: the tree goes there
+# (manage.py at its top), not into a new {package}/ below it.
+scaffold_command = ["zeeb", "startproject", "{package}", "--here"]
 docs_path = "/docs"
 openapi_path = "/openapi.json"
 route_prefix_args = ["--root-path", "{route_prefix}"]

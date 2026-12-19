@@ -111,6 +111,11 @@ def build_parser(prog_name: str = "zeeb-manage") -> argparse.ArgumentParser:
         help="Directory to create project in (default: current directory)",
         default="."
     )
+    sp_project.add_argument(
+        "--here",
+        action="store_true",
+        help="Write the project into the directory itself instead of a new <name>/ inside it",
+    )
 
     # startapp
     sp_app = subparsers.add_parser(
@@ -374,7 +379,7 @@ def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser, as_json
     # Import and run commands
     if args.command == "startproject":
         from zeeb_orm.cli.commands.startproject import run_startproject
-        return run_startproject(args.name, args.directory, json_output=as_json)
+        return run_startproject(args.name, args.directory, json_output=as_json, here=args.here)
 
     elif args.command == "startapp":
         from zeeb_orm.cli.commands.startapp import run_startapp
