@@ -643,3 +643,41 @@ async def test_a_context_hook_that_fails_is_unavailable_not_an_answer(stub, make
         await make_client(context=broken).check("user:1", "viewer", "document:1")
     assert info.value.reason == "invalid"
     assert stub.sent("check") == []
+
+
+async def test_read_keeps_a_list_parameter_hashable(stub, make_client):
+    # A condition's parameter may be a list (``list<string>``): the tuple read back must still
+    # be usable as a set member, as every other one is.
+    stub.on(
+        "POST",
+        "read",
+        lambda request: (
+            200,
+            {
+                "tuples": [
+                    {
+                        "key": {
+                            "user": "user:1",
+                            "relation": "viewer",
+                            "object": "document:1",
+                            "condition": {"name": "from_ips", "context": {"cidrs": ["10.0.0.0/8"]}},
+                        },
+                        "timestamp": "2026-12-13T10:00:00Z",
+                    }
+                ],
+                "continuation_token": "",
+            },
+        ),
+    )
+
+    read = [t async for t in make_client().read(object="document:1")]
+
+    assert {*read} == {
+        TupleKey(
+            "user:1",
+            "viewer",
+            "document:1",
+            TupleCondition("from_ips", (("cidrs", ("10.0.0.0/8",)),)),
+        )
+    }
+    assert read[0].condition.as_dict() == {"cidrs": ["10.0.0.0/8"]}

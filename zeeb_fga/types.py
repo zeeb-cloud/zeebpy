@@ -14,8 +14,10 @@ from datetime import datetime
 __all__ = ["TupleCondition", "TupleKey", "CheckItem", "TupleChange", "ChangesPage"]
 
 
-#: A value a condition's parameter may take: what JSON carries and a hash allows.
-ContextValue = str | int | float | bool
+#: A scalar a condition's parameter may take, as JSON carries it.
+Scalar = str | int | float | bool
+#: A parameter's value: a scalar, or a list of them (``list<T>``), held as a tuple so it hashes.
+ContextValue = Scalar | tuple[Scalar, ...]
 
 
 @dataclass(frozen=True)
@@ -32,16 +34,22 @@ class TupleCondition:
     context: tuple[tuple[str, ContextValue], ...] = ()
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "context", tuple(sorted(self.context)))
+        frozen = (
+            (name, tuple(value) if isinstance(value, list) else value)
+            for name, value in self.context
+        )
+        object.__setattr__(self, "context", tuple(sorted(frozen, key=lambda pair: pair[0])))
 
     @classmethod
-    def of(cls, name: str, **context: ContextValue) -> TupleCondition:
+    def of(cls, name: str, **context: ContextValue | list[Scalar]) -> TupleCondition:
         """``TupleCondition.of("not_expired", expires_at="2027-01-01T00:00:00Z")``."""
         return cls(name, tuple(context.items()))
 
-    def as_dict(self) -> dict[str, ContextValue]:
-        """The parameters as the JSON object OpenFGA stores."""
-        return dict(self.context)
+    def as_dict(self) -> dict[str, Scalar | list[Scalar]]:
+        """The parameters as the JSON object OpenFGA stores (a list parameter as a list)."""
+        return {
+            name: list(value) if isinstance(value, tuple) else value for name, value in self.context
+        }
 
 
 @dataclass(frozen=True)
