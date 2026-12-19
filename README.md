@@ -374,6 +374,7 @@ The three packages ship together and depend on each other in one direction only:
 | Command | What it does |
 | --- | --- |
 | `zeeb startproject <name>` | New project with auth, CORS, throttling, versioning, health probes and logs |
+| `zeeb startproject <name> --here` | The same, written into the current directory instead of a new `<name>/` |
 | `zeeb-manage startapp <name> [--model <Name>]` | New app, registered automatically; `--model` adds a working resource and tests |
 | `zeeb-manage makemigrations` / `migrate` | Detect model changes and apply them |
 | `zeeb-manage showmigrations` / `squashmigrations` | Inspect and compact migration history |

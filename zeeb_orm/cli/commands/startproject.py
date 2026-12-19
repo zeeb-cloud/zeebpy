@@ -57,8 +57,21 @@ __all__ = [
 ]
 
 
-def run_startproject(name: str, directory: str, json_output: bool = False) -> int:
-    """Create a new Zeeb project."""
+#: Directories the scaffold creates that no file in its file table names on its own.
+_EMPTY_DIRECTORIES = ("migrations", "logs")
+
+
+def run_startproject(
+    name: str, directory: str, json_output: bool = False, *, here: bool = False
+) -> int:
+    """Create a new Zeeb project.
+
+    By default the project is a new ``<directory>/<name>/``. With *here* the
+    tree is written into *directory* itself (created if missing), for a host
+    that has already decided where the project lives; nothing the scaffold
+    would write may exist there yet, and a failure removes only what this
+    call created.
+    """
     problem = project_name_problem(name)
     if problem:
         return fail(
@@ -70,9 +83,28 @@ def run_startproject(name: str, directory: str, json_output: bool = False) -> in
         )
 
     base_path = Path(directory).resolve()
-    project_path = base_path / name
+    project_path = base_path if here else base_path / name
+    files = _project_files(name)
+    top_level = sorted(
+        {Path(filepath).parts[0] for filepath in files} | set(_EMPTY_DIRECTORIES)
+    )
 
-    if project_path.exists():
+    if here:
+        # A dangling symlink is taken too: writing through it would land outside the directory.
+        taken = [
+            entry for entry in top_level
+            if (project_path / entry).exists() or (project_path / entry).is_symlink()
+        ]
+        if taken:
+            return fail(
+                f"'{project_path}' already holds {', '.join(taken)}.",
+                code="already_exists",
+                next_command="python manage.py check",
+                json_output=json_output,
+                path=str(project_path),
+                existing=taken,
+            )
+    elif project_path.exists():
         return fail(
             f"Directory '{project_path}' already exists.",
             code="already_exists",
@@ -82,11 +114,11 @@ def run_startproject(name: str, directory: str, json_output: bool = False) -> in
         )
 
     if not json_output:
-        print(f"Creating project '{name}' in {base_path}...")
+        print(f"Creating project '{name}' in {project_path if here else base_path}...")
 
     try:
         # Create directory structure
-        project_path.mkdir(parents=True)
+        project_path.mkdir(parents=True, exist_ok=here)
         (project_path / name).mkdir()
         (project_path / "apps").mkdir()
         (project_path / "apps" / "accounts").mkdir()
@@ -98,57 +130,6 @@ def run_startproject(name: str, directory: str, json_output: bool = False) -> in
         # executor, the state module and the pre-flight checks read.
         (project_path / "logs" / ".gitkeep").write_text("")
         (project_path / "migrations" / ".gitkeep").write_text("")
-
-        # A fresh signing key per project, so the generated app runs with
-        # DEBUG=false without the operator having to think about it.
-        accounts_context = {
-            "app_name": "accounts",
-            "app_class": "Accounts",
-            "app_title": "Accounts",
-        }
-
-        # Create files
-        files = {
-            "manage.py": MANAGE_PY,
-            f"{name}/__init__.py": PROJECT_INIT_PY.format(project_name=name),
-            f"{name}/settings.py": SETTINGS_PY.format(project_name=name),
-            f"{name}/urls.py": URLS_PY,
-            f"{name}/asgi.py": ASGI_PY.format(project_name=name),
-            "apps/__init__.py": APPS_INIT_PY,
-            "apps/accounts/__init__.py": APP_INIT_PY.format(**accounts_context),
-            "apps/accounts/models.py": accounts_templates.MODELS_PY,
-            "apps/accounts/serializers.py": accounts_templates.SERIALIZERS_PY,
-            "apps/accounts/views.py": accounts_templates.VIEWS_PY,
-            "apps/accounts/urls.py": accounts_templates.URLS_PY,
-            # The test harness ships with the project, not with the first
-            # generated feature: `pytest` has to be a working verification loop
-            # from minute one, and the db fixture builds the schema from the
-            # model registry so it passes before `makemigrations` has ever run.
-            "pytest.ini": PYTEST_INI,
-            "tests/__init__.py": "",
-            "tests/conftest.py": render_conftest(f"{name}.settings"),
-            "tests/test_smoke.py": SMOKE_TEST_PY,
-            "requirements.txt": REQUIREMENTS_TXT,
-            "pyproject.toml": PYPROJECT_TOML.format(
-                project_name=name, zeeb_version=zeeb_version()
-            ),
-            ".gitignore": GITIGNORE,
-            ".env": ENV_TEMPLATE.format(
-                project_name=name, secret_key=generate_secret_key()
-            ),
-            ".env.example": ENV_EXAMPLE.format(project_name=name),
-            "README.md": README_MD.format(project_name=name),
-            # What tells a coding agent what this project is. AGENTS.md is the
-            # source of truth; the other two are vendor entry points rendered
-            # from the same constant so they cannot drift from it.
-            "AGENTS.md": render_agents_md(name),
-            "CLAUDE.md": CLAUDE_MD,
-            ".cursor/rules/zeebpy.mdc": render_cursor_rules(name),
-            # The on-demand depth behind AGENTS.md: a skill under
-            # .agents/skills/ (Codex, Cursor, Copilot) with its references and
-            # shell runner, plus the same SKILL.md under .claude/skills/.
-            **render_skill_files(name),
-        }
 
         for filepath, content in files.items():
             file_path = project_path / filepath
@@ -168,7 +149,15 @@ def run_startproject(name: str, directory: str, json_output: bool = False) -> in
         # outside the try for exactly that reason — see below.
         import shutil
 
-        if project_path.exists():
+        if here:
+            # The directory was the caller's: only the entries checked free above go.
+            for entry in top_level:
+                path = project_path / entry
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                elif path.exists() or path.is_symlink():
+                    path.unlink()
+        elif project_path.exists():
             shutil.rmtree(project_path)
         return fail(
             f"Could not create the project: {exc}",
@@ -208,7 +197,7 @@ def run_startproject(name: str, directory: str, json_output: bool = False) -> in
         lines=(
             f"\nProject '{name}' created successfully!",
             "\nNext steps:",
-            f"  cd {name}",
+            *(() if here else (f"  cd {name}",)),
             "  python -m venv .venv",
             "  source .venv/bin/activate",
             "  pip install -r requirements.txt",
@@ -225,3 +214,56 @@ def run_startproject(name: str, directory: str, json_output: bool = False) -> in
         path=str(project_path),
         files=sorted(files),
     )
+
+
+def _project_files(name: str) -> dict[str, str]:
+    """Every file the scaffold writes, by its path in the project, with its content."""
+    # A fresh signing key per project, so the generated app runs with
+    # DEBUG=false without the operator having to think about it.
+    accounts_context = {
+        "app_name": "accounts",
+        "app_class": "Accounts",
+        "app_title": "Accounts",
+    }
+
+    return {
+        "manage.py": MANAGE_PY,
+        f"{name}/__init__.py": PROJECT_INIT_PY.format(project_name=name),
+        f"{name}/settings.py": SETTINGS_PY.format(project_name=name),
+        f"{name}/urls.py": URLS_PY,
+        f"{name}/asgi.py": ASGI_PY.format(project_name=name),
+        "apps/__init__.py": APPS_INIT_PY,
+        "apps/accounts/__init__.py": APP_INIT_PY.format(**accounts_context),
+        "apps/accounts/models.py": accounts_templates.MODELS_PY,
+        "apps/accounts/serializers.py": accounts_templates.SERIALIZERS_PY,
+        "apps/accounts/views.py": accounts_templates.VIEWS_PY,
+        "apps/accounts/urls.py": accounts_templates.URLS_PY,
+        # The test harness ships with the project, not with the first
+        # generated feature: `pytest` has to be a working verification loop
+        # from minute one, and the db fixture builds the schema from the
+        # model registry so it passes before `makemigrations` has ever run.
+        "pytest.ini": PYTEST_INI,
+        "tests/__init__.py": "",
+        "tests/conftest.py": render_conftest(f"{name}.settings"),
+        "tests/test_smoke.py": SMOKE_TEST_PY,
+        "requirements.txt": REQUIREMENTS_TXT,
+        "pyproject.toml": PYPROJECT_TOML.format(
+            project_name=name, zeeb_version=zeeb_version()
+        ),
+        ".gitignore": GITIGNORE,
+        ".env": ENV_TEMPLATE.format(
+            project_name=name, secret_key=generate_secret_key()
+        ),
+        ".env.example": ENV_EXAMPLE.format(project_name=name),
+        "README.md": README_MD.format(project_name=name),
+        # What tells a coding agent what this project is. AGENTS.md is the
+        # source of truth; the other two are vendor entry points rendered
+        # from the same constant so they cannot drift from it.
+        "AGENTS.md": render_agents_md(name),
+        "CLAUDE.md": CLAUDE_MD,
+        ".cursor/rules/zeebpy.mdc": render_cursor_rules(name),
+        # The on-demand depth behind AGENTS.md: a skill under
+        # .agents/skills/ (Codex, Cursor, Copilot) with its references and
+        # shell runner, plus the same SKILL.md under .claude/skills/.
+        **render_skill_files(name),
+    }
