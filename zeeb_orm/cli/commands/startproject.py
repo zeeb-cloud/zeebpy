@@ -90,7 +90,11 @@ def run_startproject(
     )
 
     if here:
-        taken = [entry for entry in top_level if (project_path / entry).exists()]
+        # A dangling symlink is taken too: writing through it would land outside the directory.
+        taken = [
+            entry for entry in top_level
+            if (project_path / entry).exists() or (project_path / entry).is_symlink()
+        ]
         if taken:
             return fail(
                 f"'{project_path}' already holds {', '.join(taken)}.",

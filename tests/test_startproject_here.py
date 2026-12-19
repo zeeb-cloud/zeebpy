@@ -122,3 +122,16 @@ def test_an_app_is_created_where_the_manifests_scaffold_ran(tmp_path):
 
     assert result.success, result.message
     assert (tmp_path / "apps" / "smoke" / "models.py").is_file()
+
+
+def test_here_refuses_a_dangling_symlink_where_it_would_write(tmp_path):
+    outside = tmp_path / "outside"
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "README.md").symlink_to(outside / "README.md")
+
+    assert run_startproject("shop", str(target), here=True) != 0
+
+    assert not outside.exists()
+    assert (target / "README.md").is_symlink()
+    assert not (target / "manage.py").exists()
