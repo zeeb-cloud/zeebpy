@@ -73,6 +73,9 @@ def test_manifest_declares_the_extras_its_database_drivers_come_in():
     """A host installs the adapter with ``package_extras``; the base package carries no
     driver, so those extras must provide both drivers the manifest names, and the
     migrator must use the one declared for it."""
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
     from zeeb_orm.db.urls import sync_database_url
 
     runtime = _manifest()["runtime"]
@@ -82,7 +85,7 @@ def test_manifest_declares_the_extras_its_database_drivers_come_in():
     extras = runtime["package_extras"]
     assert extras and set(extras) <= set(optional)
     provided = {
-        requirement.split(">", 1)[0].split("=", 1)[0].split("[", 1)[0].strip().lower()
+        canonicalize_name(Requirement(requirement).name)
         for extra in extras
         for requirement in optional[extra]
     }
