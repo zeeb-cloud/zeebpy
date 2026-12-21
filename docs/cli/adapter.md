@@ -32,7 +32,10 @@ up with `importlib.metadata.entry_points(group="framework_port.adapters")` and
 `framework-port.toml` declares what a host reads about zeebpy without importing
 any of its code: `[framework]` (the key, the port groups the adapter implements,
 `entry_point` = the adapter module, and `client_template`), `[runtime]` (how a
-project boots), `[guards]` (generated files, foreign import roots, the
+project boots; `database_driver` and `migration_database_driver`, the drivers the
+app and the migrator connect with; and `package_extras`, the extras a host
+installs with the adapter so the app has them, since the base package carries
+no driver), `[guards]` (generated files, foreign import roots, the
 skeleton files a project keeps, the idiom hint and the message-name table) and
 `[docs.supplements]` (markdown a host appends to its guides). The sdist carries
 it at the repository root and the wheel as `zeeb_adapter/framework-port.toml`.
