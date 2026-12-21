@@ -30,8 +30,9 @@ honours_route_prefix = true
 database_driver = "asyncpg"
 # The driver the migrator's synchronous engine connects with (zeeb_orm.db.urls.sync_database_url).
 migration_database_driver = "psycopg2"
-# The extras a host installs with the adapter so the app has the drivers above: the base package carries none.
-package_extras = ["postgresql"]
+# The extras a host installs with the adapter: the drivers above, and the one the scaffolded project's own
+# tests connect with (its conftest's sqlite+aiosqlite). The base package carries none.
+package_extras = ["postgresql", "sqlite"]
 
 # Defaults for the app's process environment; a host lets the project's own settings and its own keys win.
 # A host serves the API behind its route prefix (route_prefix_args), so the resources sit under /v1 there:
