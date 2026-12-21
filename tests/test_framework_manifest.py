@@ -99,6 +99,39 @@ def test_manifest_declares_the_extras_its_database_drivers_come_in():
     )
 
 
+def test_the_extras_provide_every_driver_the_scaffolds_tests_connect_with():
+    """A host installs the adapter with ``package_extras`` and nothing else of zeebpy's
+    optional dependencies. A scaffolded project's own test suite runs on the database its
+    conftest names (``<dialect>+<driver>://``), so each driver named there must come with
+    those extras, or a fresh project's tests cannot import it where the app runs."""
+    import re
+
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
+    from zeeb_orm.scaffold import harness
+
+    templates = [value for value in vars(harness).values() if isinstance(value, str)]
+    drivers = {
+        match.group(1)
+        for template in templates
+        for match in re.finditer(r"\b[a-z][a-z0-9]*\+([a-z][a-z0-9_]*)://", template)
+    }
+    assert drivers, "the scaffold's test configuration names a database URL"
+    optional = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "optional-dependencies"
+    ]
+    provided = {
+        canonicalize_name(Requirement(requirement).name)
+        for extra in _manifest()["runtime"]["package_extras"]
+        for requirement in optional[extra]
+    }
+    # A driver's name is the module it imports as; psycopg2 ships as psycopg2-binary.
+    distributions = {"psycopg2": {"psycopg2", "psycopg2-binary"}}
+    missing = sorted(d for d in drivers if not distributions.get(d, {d}) & provided)
+    assert not missing, f"package_extras provides no distribution of {missing}"
+
+
 def test_manifest_ships_in_the_wheel():
     config = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     hatch = config["tool"]["hatch"]["build"]["targets"]
