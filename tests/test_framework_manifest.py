@@ -69,6 +69,33 @@ def test_manifest_declares_runtime_guards_and_supplements():
     assert sum(len(t.encode()) for t in supplements.values()) <= 256 * 1024
 
 
+def test_manifest_declares_the_extras_its_database_drivers_come_in():
+    """A host installs the adapter with ``package_extras``; the base package carries no
+    driver, so those extras must provide both drivers the manifest names, and the
+    migrator must use the one declared for it."""
+    from zeeb_orm.db.urls import sync_database_url
+
+    runtime = _manifest()["runtime"]
+    optional = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "optional-dependencies"
+    ]
+    extras = runtime["package_extras"]
+    assert extras and set(extras) <= set(optional)
+    provided = {
+        requirement.split(">", 1)[0].split("=", 1)[0].split("[", 1)[0].strip().lower()
+        for extra in extras
+        for requirement in optional[extra]
+    }
+    # A driver's name is the module it imports as; psycopg2 ships as psycopg2-binary.
+    distributions = {"psycopg2": {"psycopg2", "psycopg2-binary"}}
+    for driver in (runtime["database_driver"], runtime["migration_database_driver"]):
+        assert distributions.get(driver, {driver}) & provided, driver
+    url = f"postgresql+{runtime['database_driver']}://u:p@h:5432/d"
+    assert sync_database_url(url).startswith(
+        f"postgresql+{runtime['migration_database_driver']}://"
+    )
+
+
 def test_manifest_ships_in_the_wheel():
     config = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     hatch = config["tool"]["hatch"]["build"]["targets"]
