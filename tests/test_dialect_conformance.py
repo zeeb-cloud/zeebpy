@@ -192,6 +192,33 @@ async def test_select_for_update_inside_a_transaction(db):
     assert (await DcPost.objects.get(title="50% off_sale")).views == 0
 
 
+async def test_exists_answers_for_every_shape_of_query(db):
+    await _seed()
+    posts = DcPost.objects
+    per_author = posts.values("author").annotate(n=Count("id"))
+    for qs, expected in (
+        (posts.filter(views=3), True),
+        (posts.filter(views=4), False),
+        (posts.none(), False),
+        (posts.order_by("views")[2:], True),
+        (posts.all()[3:], False),
+        (posts.order_by("title").distinct(), True),
+        (posts.values("author").distinct().order_by("author")[1:], True),
+        (posts.values("author").distinct().order_by("author")[2:], False),
+        (posts.filter(author__name="bob").select_related("author"), True),
+        (posts.annotate(twice=F("views") * 2).filter(twice=20).order_by("twice"), True),
+        (per_author.filter(n__gt=1), True),
+        (per_author.filter(n__gt=2), False),
+        (posts.filter(views=4).union(posts.filter(views=3)), True),
+        (posts.filter(views=4).union(posts.filter(views=5)), False),
+    ):
+        assert await qs.exists() is expected, repr(qs)
+
+    if _dialect() != "sqlite":
+        async with atomic():
+            assert await posts.filter(views=3).select_for_update().exists() is True
+
+
 async def test_json_round_trips(db):
     await _seed()
     post = await DcPost.objects.get(title="50% off_sale")

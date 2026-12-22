@@ -214,6 +214,11 @@ Return True if any results exist.
 has_admins = await User.objects.filter(role="admin").exists()
 ```
 
+It asks for one row and reads none of the model's columns (`SELECT 1 ... LIMIT
+1`), and skips the ordering and `prefetch_related()`. The columns stay where they
+decide which rows there are (an aggregation, a union, an offset into `distinct()`
+rows), and with `select_for_update()`, which locks the row it finds.
+
 ### count()
 
 Return count of results.
@@ -422,7 +427,9 @@ ids = await User.objects.values_list("id", flat=True).all()
 
 ### only(\*fields)
 
-Load only the specified fields (plus PK, which is always included).
+Load only the specified fields (plus PK, which is always included). The query
+selects them in the order the model declares them, whatever order they are named
+in, so the same fields always give the same SQL.
 
 ```python
 # Load only name and email

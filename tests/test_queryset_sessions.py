@@ -171,6 +171,11 @@ class TestFromDb:
         assert [r.name for r in rows] == ["p"]
         assert [(cls, alias) for cls, _values, alias in from_db_calls] == [(SsParent, None)]
 
+    async def test_exists_asks_the_querysets_own_database(self, db):
+        await SsParent.objects.using("other").create(name="o")
+        assert await SsParent.objects.using("other").filter(name="o").exists() is True
+        assert await SsParent.objects.filter(name="o").exists() is False
+
     async def test_alias_is_passed(self, db, from_db_calls):
         await SsParent.objects.using("other").create(name="o")
         rows = await SsParent.objects.using("other").all()
