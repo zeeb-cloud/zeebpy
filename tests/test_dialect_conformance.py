@@ -194,7 +194,7 @@ async def test_select_for_update_inside_a_transaction(db):
 
 async def test_exists_answers_for_every_shape_of_query(db):
     await _seed()
-    posts = DcPost.objects
+    authors, posts = DcAuthor.objects, DcPost.objects
     per_author = posts.values("author").annotate(n=Count("id"))
     for qs, expected in (
         (posts.filter(views=3), True),
@@ -209,8 +209,9 @@ async def test_exists_answers_for_every_shape_of_query(db):
         (posts.annotate(twice=F("views") * 2).filter(twice=20).order_by("twice"), True),
         (per_author.filter(n__gt=1), True),
         (per_author.filter(n__gt=2), False),
-        (posts.filter(views=4).union(posts.filter(views=3)), True),
-        (posts.filter(views=4).union(posts.filter(views=5)), False),
+        # Not over posts: PostgreSQL cannot compare a json column in a UNION.
+        (authors.filter(name="cy").union(authors.filter(name="ada")), True),
+        (authors.filter(name="cy").union(authors.filter(name="dan")), False),
     ):
         assert await qs.exists() is expected, repr(qs)
 
