@@ -1340,18 +1340,13 @@ class QuerySet(Generic[ModelT]):
 
         if self._only_fields is not None:
             # Select only specified columns (always include PK)
-            pk_col_name = self.model._meta.pk.db_column or self.model._meta.pk_name
-            cols = set()
-            cols.add(pk_col_name)
+            cols = {self.model._meta.pk.db_column or self.model._meta.pk_name}
             for field_name in self._only_fields:
                 field = self.model._meta.get_field(field_name)
-                if field is not None:
-                    cols.add(field.db_column or field.name)
-                else:
-                    col = getattr(table.c, field_name, None)
-                    if col is not None:
-                        cols.add(field_name)
-            return [getattr(table.c, c) for c in cols if hasattr(table.c, c)]
+                cols.add(field_name if field is None else field.db_column or field.name)
+            # In the table's order: a set's changes with every process, and the
+            # SQL with it.
+            return [c for c in table.c if c.name in cols]
 
         if self._defer_fields is not None:
             # Select all columns except deferred (never defer PK)
@@ -2222,16 +2217,58 @@ class QuerySet(Generic[ModelT]):
             total = (total + step - 1) // step
         return total
 
+    def _build_exists_select(self) -> Any:
+        """A SELECT that yields a row when this queryset has one, and at most one.
+
+        It keeps the FROM clause with every JOIN (an inner one drops rows, a
+        multi-valued one multiplies those an OFFSET skips), the WHERE clause and
+        the slice, and replaces the model's columns with ``1``. The ordering
+        goes too: it decides which row is first, not whether there is one.
+        Selected annotations stay, since an expression can decide the rows (an
+        aggregate within a window, a custom set-returning function).
+
+        Every column stays where the columns decide which rows there are: in a
+        combinator, in an aggregation (without a GROUP BY it has one row even
+        over an empty table) and under an OFFSET that skips DISTINCT rows. With
+        no OFFSET, DISTINCT itself is dropped: the first row is always distinct.
+        """
+        clone = self._clone()
+        clone._set_limits(None, 1)
+        if clone._distinct_fields and clone._offset is None:
+            clone._distinct_fields = []
+            # DISTINCT ignores a Meta.ordering it does not select; without it
+            # that ordering would come back and bring its JOINs.
+            clone._default_ordering = False
+        stmt = clone._build_select()
+        if self._combinator is not None or self._aggregate_aliases() or clone._distinct_fields:
+            return stmt
+        # By position: an annotation may share its name with a column.
+        count = len(self._selected_annotation_aliases())
+        annotations = list(stmt.selected_columns)[-count:] if count else []
+        return stmt.with_only_columns(literal_column("1"), *annotations).order_by(None)
+
     async def exists(self) -> bool:
-        """Check if any objects match the query (within its slice, if any)."""
+        """Check if any objects match the query (within its slice, if any).
+
+        Reads none of the model's columns (``SELECT 1 ... LIMIT 1``) wherever
+        they cannot change the answer; see :meth:`_build_exists_select`.
+        """
+        from zeeb_orm.db.connection import get_session
+
         if self._result_cache is not None:
             return bool(self._result_cache)
         if self._step is not None:
             return bool(await self._fetch_all())
-        clone = self._clone()
-        clone._set_limits(None, 1)
-        results = await clone._fetch_all()
-        return len(results) > 0
+        if self._raw_sql is not None or self._for_update is not None:
+            # raw() brings its own SQL; a locking query locks the row it finds.
+            clone = self._clone()
+            clone._set_limits(None, 1)
+            return bool(await clone._fetch_all())
+
+        stmt = self._build_exists_select()
+        async with get_session(self._db_alias) as (session, _):
+            result = await session.execute(stmt)
+            return result.first() is not None
 
     # CRUD operations
 

@@ -1,4 +1,6 @@
-"""Every SELECT names its FROM clause itself instead of asking SQLAlchemy for it.
+"""The SELECT a queryset builds: its FROM clause, its columns and what they cost.
+
+A SELECT names its FROM clause itself instead of asking SQLAlchemy for it.
 
 ``Select.get_final_froms()`` answers "which tables would this read?" by building
 a compiler and a compile state for the whole statement, outside SQLAlchemy's
@@ -12,11 +14,24 @@ The queryset already knows the answer (its table, joined to what its
   have derived, over generated combinations of the queryset's methods.
 * ``TestSubqueriesKeepTheirTable``: ``Exists``/``Subquery`` replace the select
   list, which used to drop a FROM clause that only the select list implied.
+
+The columns:
+
+* ``TestSqlIsTheSameInEveryProcess``: no part of a statement follows the order
+  of a ``set``, which changes with ``PYTHONHASHSEED``.
+* ``TestExistsReadsNoColumns``: ``exists()`` selects ``1`` for the model's
+  columns, except where they decide which rows there are, and answers what
+  fetching a row did.
 """
 
+import os
 import random
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.dialects import mysql, postgresql, sqlite
 from sqlalchemy.sql.selectable import SelectState
 
@@ -303,3 +318,211 @@ class TestSubqueriesKeepTheirTable:
         )
         rows = await SfAuthor.objects.annotate(n=Subquery(counted)).values_list("n", flat=True)
         assert rows == [3, 3]
+
+
+class TestSqlIsTheSameInEveryProcess:
+    """One text per query: databases cache plans by it, and tests compare it."""
+
+    def test_only_selects_in_the_order_of_the_model(self):
+        qs = SfPost.objects.only("author", "views", "title").order_by()
+        assert str(qs._build_select().compile(dialect=sqlite.dialect())).split() == (
+            "SELECT sf_posts.id, sf_posts.title, sf_posts.views, sf_posts.author_id FROM sf_posts"
+        ).split()
+
+    def test_the_hash_seed_changes_no_statement(self):
+        code = (
+            "from tests import test_select_from_clause as module\n"
+            "module.SfPost.tags.get_through_table()\n"
+            "for seed in range(150):\n"
+            "    print(seed, module._outcome(seed, module.DIALECTS[0]))\n"
+        )
+        outputs = [
+            subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=Path(__file__).resolve().parent.parent,
+                env={**os.environ, "PYTHONHASHSEED": hash_seed},
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=True,
+            ).stdout.splitlines()
+            for hash_seed in ("0", "1", "2", "3")
+        ]
+        assert len(outputs[0]) >= 150
+        for other in outputs[1:]:
+            assert other == outputs[0]
+
+
+@pytest.fixture
+async def shelf():
+    """Rows the generated conditions match some of."""
+    async with temporary_database(*MODELS) as database:
+        ann = await SfAuthor.objects.create(name="a", age=5)
+        bob = await SfAuthor.objects.create(name="b")
+        tag = await SfTag.objects.create(name="a")
+        for title, views, author, editor in (
+            ("a", 1, ann, None),
+            ("a", 4, bob, ann),
+            ("b", 5, ann, bob),
+            ("c", 2, bob, None),
+        ):
+            post = await SfPost.objects.create(
+                title=title, views=views, author=author, editor=editor
+            )
+            if views > 3:
+                await post.tags.add(tag)
+        yield database
+
+
+@pytest.fixture
+def executed(shelf):
+    """The SQL sent to the database, in order."""
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(" ".join(statement.split()))
+
+    engine = shelf.get_engine().sync_engine
+    event.listen(engine, "before_cursor_execute", record)
+    yield statements
+    event.remove(engine, "before_cursor_execute", record)
+
+
+async def _has_a_row(qs):
+    """What ``exists()`` means: fetching one row of ``qs`` yields one."""
+    clone = qs._clone()
+    clone._set_limits(None, 1)
+    return len(await clone._fetch_all()) > 0
+
+
+POSTS_PER_AUTHOR = SfPost.objects.values("author").annotate(n=Count("id"))
+
+#: Querysets whose existence is a matter of their WHERE clause and their JOINs.
+WITHOUT_COLUMNS = {
+    "filter": lambda: SfPost.objects.filter(title="a"),
+    "none": lambda: SfPost.objects.none(),
+    "slice": lambda: SfPost.objects.order_by("views")[1:3],
+    "slice past the end": lambda: SfPost.objects.all()[4:],
+    "empty slice": lambda: SfPost.objects.all()[2:2],
+    "distinct": lambda: SfPost.objects.distinct(),
+    "distinct slice": lambda: SfPost.objects.values("title").distinct()[:2],
+    "values": lambda: SfPost.objects.values("title", "author__name"),
+    "select_related": lambda: SfPost.objects.select_related("author", "editor"),
+    "prefetch_related": lambda: SfAuthor.objects.prefetch_related("posts"),
+    "join": lambda: SfPost.objects.filter(tags__name="a")[1:],
+    "multiplied by a join": lambda: SfAuthor.objects.values("posts__title")[3:],
+    "unselected annotation": lambda: (
+        SfPost.objects.annotate(twice=F("views") * 2).filter(twice=8).values("id")
+    ),
+}
+
+#: Querysets that select annotations, which stay: the first one has a row even
+#: over no rows, like the aggregate it wraps.
+WITH_ANNOTATIONS = {
+    "window over an aggregate": lambda: (
+        SfPost.objects.filter(title="z")
+        .annotate(total=Window(Sum(Count("id"))))
+        .values("total")
+        .order_by()
+    ),
+    "ordered": lambda: SfPost.objects.annotate(twice=F("views") * 2).order_by("-twice"),
+    "filtered": lambda: SfPost.objects.annotate(twice=F("views") * 2).filter(twice=8),
+    "filtered subquery": lambda: SfAuthor.objects.annotate(
+        any=Exists(posts_of_author().filter(views__gt=4))
+    ).filter(any=True),
+    "window": lambda: SfPost.objects.annotate(rank=Window(Rank(), order_by="-views")),
+}
+
+#: Querysets whose columns decide which rows there are.
+WITH_COLUMNS = {
+    "distinct from an offset": lambda: SfPost.objects.values("title").distinct()[3:],
+    "grouped": lambda: POSTS_PER_AUTHOR.all(),
+    "grouped past the end": lambda: POSTS_PER_AUTHOR.order_by("n")[2:],
+    "having": lambda: POSTS_PER_AUTHOR.filter(n__gt=2),
+    "having per object": lambda: SfAuthor.objects.annotate(n=Count("posts")).filter(n=2),
+    "one group of no rows": lambda: (
+        SfPost.objects.filter(title="z").annotate(one=Value(1)).values("one").annotate(n=Count("*"))
+    ),
+    "union": lambda: SfPost.objects.filter(title="z").union(SfPost.objects.filter(title="a")),
+    "intersection": lambda: SfPost.objects.filter(title="b").intersection(
+        SfPost.objects.filter(title="a")
+    ),
+}
+
+
+class TestExistsReadsNoColumns:
+    @pytest.mark.parametrize("query", WITHOUT_COLUMNS.values(), ids=WITHOUT_COLUMNS.keys())
+    async def test_it_selects_one(self, executed, query):
+        expected = await _has_a_row(query())
+        executed.clear()
+
+        assert await query().exists() is expected
+        assert len(executed) == 1, "and prefetches nothing"
+        assert executed[0].startswith("SELECT 1 FROM ")
+        assert "ORDER BY" not in executed[0]
+
+    @pytest.mark.parametrize("query", WITH_ANNOTATIONS.values(), ids=WITH_ANNOTATIONS.keys())
+    async def test_it_keeps_only_the_selected_annotations(self, executed, query):
+        expected = await _has_a_row(query())
+        aliases = query()._selected_annotation_aliases()
+
+        assert await query().exists() is expected
+        selected = query()._build_exists_select().selected_columns.keys()
+        assert selected[1:] == aliases
+        assert executed[-1].startswith("SELECT 1, ")
+
+    async def test_an_annotation_named_like_a_column_is_the_one_kept(self, executed):
+        assert await SfPost.objects.annotate(title=F("views") * 2).exists() is True
+        assert executed == [
+            "SELECT 1, sf_posts.views * ? AS title FROM sf_posts LIMIT ? OFFSET ?"
+        ]
+
+    async def test_dropping_distinct_adds_no_join(self, executed, monkeypatch):
+        """``distinct()`` ignores a default ordering it does not select."""
+        monkeypatch.setattr(SfPost._meta, "ordering", ["author__name"])
+        assert await SfPost.objects.values("title").distinct().exists() is True
+        assert executed == ["SELECT 1 FROM sf_posts LIMIT ? OFFSET ?"]
+
+    async def test_an_evaluated_queryset_sends_nothing(self, executed):
+        qs = SfPost.objects.filter(title="a")
+        await qs
+        executed.clear()
+        assert await qs.exists() is True
+        assert executed == []
+
+    async def test_a_raw_queryset_runs_its_own_sql(self, shelf):
+        by_title = "SELECT * FROM sf_posts WHERE title = :title"
+        assert await SfPost.objects.raw(by_title, {"title": "a"}).exists() is True
+        assert await SfPost.objects.raw(by_title, {"title": "z"}).exists() is False
+
+    @pytest.mark.parametrize("query", WITH_COLUMNS.values(), ids=WITH_COLUMNS.keys())
+    async def test_it_keeps_columns_that_decide_the_rows(self, executed, query):
+        expected = await _has_a_row(query())
+        fetched = executed[-1]
+
+        assert await query().exists() is expected
+        assert executed[-1] == fetched
+
+    async def test_a_row_lock_is_still_taken_on_the_rows(self, monkeypatch):
+        """``select_for_update().exists()`` locks the row it finds."""
+        ran = []
+
+        async def fetch(self):
+            ran.append((self._for_update is not None, self._limit))
+            return [object()]
+
+        monkeypatch.setattr(QuerySet, "_fetch_all", fetch)
+        assert await SfPost.objects.select_for_update().exists() is True
+        assert ran == [(True, 1)]
+
+    async def test_it_answers_what_fetching_a_row_did(self, shelf):
+        answers = {True: 0, False: 0}
+        for seed in range(400):
+            qs = _random_queryset(random.Random(seed))
+            try:
+                expected = await _has_a_row(qs)
+            except FieldError:
+                continue
+            assert await qs.exists() is expected, f"seed {seed}"
+            answers[expected] += 1
+        assert min(answers.values()) > 40, answers
