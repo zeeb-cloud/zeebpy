@@ -119,7 +119,7 @@ class ErrorDetail(BaseModel):
             "code": "FIELD_REQUIRED",
             "field": "email",
             "message": "This field is required",
-            "meta": {"input": null}
+            "meta": null
         }
     """
 

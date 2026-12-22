@@ -120,7 +120,7 @@ matches `active=False`, and `filter(id=123)` on a UUID column raises instead of
 reaching the driver.
 
 A refused value raises `ValidationError` (`zeeb_orm.exceptions`), keyed by
-the lookup (`{"views__gte": ["'abc' is not a valid integer."]}`); in a viewset
+the lookup (`{"views__gte": ["Not a valid integer."]}`); in a viewset
 that is a 400. Without the conversion SQLite would quietly compare `"3"` with
 an integer while asyncpg failed the query, and a UUID string could not be
 compared with a UUID column on SQLite at all. `F()` expressions, subqueries and

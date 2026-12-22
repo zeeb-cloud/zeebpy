@@ -972,7 +972,7 @@ def _migration_engine(database_url: str) -> Any:
     """
     from sqlalchemy import create_engine, event
 
-    engine = create_engine(sync_database_url(database_url))
+    engine = create_engine(sync_database_url(database_url), hide_parameters=True)
     if engine.dialect.name == "sqlite":
 
         @event.listens_for(engine, "connect")

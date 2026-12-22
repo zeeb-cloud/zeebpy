@@ -350,7 +350,7 @@ async def list_tables(project_root: Path | None = None) -> AgentResult:
     def _run() -> list[str]:
         from sqlalchemy import create_engine
         from sqlalchemy import inspect as sa_inspect
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         with engine.connect():
             return sa_inspect(engine).get_table_names()
 
@@ -389,7 +389,7 @@ async def describe_table(
         from sqlalchemy import inspect as sa_inspect
         from sqlalchemy.exc import NoSuchTableError
 
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         inspector = sa_inspect(engine)
         try:
             cols = inspector.get_columns(table_name)
@@ -576,7 +576,7 @@ async def run_query(
 
     def _run() -> tuple[list[dict], bool]:
         from sqlalchemy import create_engine, text
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         try:
             with engine.connect() as conn:
                 # Defense in depth: run inside a read-only transaction that is

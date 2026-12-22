@@ -229,6 +229,29 @@ DATABASE = {
 }
 ```
 
+## Parameters in Errors and Logs
+
+A database error names its type, the statement and the constraint, but not the
+statement's parameters: they are your users' data, and an error's text reaches
+logs and error trackers. The `echo` log leaves them out as well. To see them while
+debugging:
+
+```python
+DATABASE = {
+    "url": "sqlite+aiosqlite:///./db.sqlite3",
+    "echo": True,
+    "hide_parameters": False,
+}
+```
+
+This covers what SQLAlchemy adds. The driver's and the database's own messages are
+passed on as they are, and those can quote a value: PostgreSQL does in
+`invalid input syntax for type integer: "..."` and in its `DETAIL` line (`Failing
+row contains (...)`), MySQL in `Duplicate entry '...' for key`. Where that must
+not reach your logs, let your log formatter print an exception's type and
+statement and leave its message out. Migrations and the `zeeb_agents` functions
+always hide parameters.
+
 ## Environment Variables
 
 Use environment variables for security:
@@ -274,6 +297,7 @@ accepts one directly.
 | `pool_recycle` | `int` | `1800` |
 | `pool_pre_ping` | `bool` | `True` |
 | `connect_args` | `dict` | `{}` |
+| `hide_parameters` | `bool` | `True` |
 
 ```python
 from zeeb_orm import Database, configure
@@ -305,6 +329,7 @@ variables; it is what the ORM uses when nothing else configured it:
 | `DATABASE_POOL_TIMEOUT` | `pool_timeout` | `30` |
 | `DATABASE_POOL_RECYCLE` | `pool_recycle` | `1800` |
 | `DATABASE_POOL_PRE_PING` | `pool_pre_ping` | `True` (only `false`, any case, disables it) |
+| `DATABASE_HIDE_PARAMETERS` | `hide_parameters` | `True` (only `false`, any case, disables it) |
 
 `connect_args` is not read from the environment. Another `prefix` reads another
 set of variables — `DatabaseConfig.from_env("REPORTING")` reads
@@ -315,9 +340,9 @@ raises `ValueError`.
 
 `zeeb_api.conf.orm.database_kwargs(database_config)` takes a `DATABASE`
 settings dict and returns only the connection options — `echo`, `pool_size`,
-`max_overflow`, `pool_timeout`, `pool_recycle`, `pool_pre_ping` and
-`connect_args`, each only if present. `url` and any other key are left out, so
-the result can be splatted into `Database(...)` or `setup_database(...)`
+`max_overflow`, `pool_timeout`, `pool_recycle`, `pool_pre_ping`,
+`connect_args` and `hide_parameters`, each only if present. `url` and any other
+key are left out, so the result can be splatted into `Database(...)` or `setup_database(...)`
 alongside the URL. `create_app()`'s default lifespan opens the default
 connection exactly this way:
 

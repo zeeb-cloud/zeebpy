@@ -327,7 +327,7 @@ def detect_changes_with_report(
     graph = MigrationGraph(loaded)
     report.latest_migration = graph.order[-1] if graph.order else None
     state = _TableState()
-    mem_engine = create_engine("sqlite:///:memory:")
+    mem_engine = create_engine("sqlite:///:memory:", hide_parameters=True)
     try:
         if loaded:
             with mem_engine.connect() as conn:

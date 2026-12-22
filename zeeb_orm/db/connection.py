@@ -108,6 +108,7 @@ class Database:
         pool_recycle: int = 1800,
         pool_pre_ping: bool = True,
         connect_args: dict[str, Any] | None = None,
+        hide_parameters: bool = True,
     ) -> None:
         if config:
             self.config = config
@@ -121,6 +122,7 @@ class Database:
                 pool_recycle=pool_recycle,
                 pool_pre_ping=pool_pre_ping,
                 connect_args=connect_args or {},
+                hide_parameters=hide_parameters,
             )
         else:
             self.config = get_settings().database
@@ -198,6 +200,7 @@ class Database:
                 self._engine_url,
                 echo=self.config.echo,
                 connect_args=self.config.connect_args,
+                hide_parameters=self.config.hide_parameters,
                 **pool_kwargs,
             )
             if self.is_sqlite:
@@ -223,6 +226,7 @@ class Database:
                 sync_database_url(self.config.url),
                 echo=self.config.echo,
                 connect_args=self.config.connect_args,
+                hide_parameters=self.config.hide_parameters,
                 **pool_kwargs,
             )
             if self.is_sqlite:

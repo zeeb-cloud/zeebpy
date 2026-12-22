@@ -83,7 +83,7 @@ must branch on `error.code` (stable, machine-readable), never on `message`
     "message": "Request validation failed",
     "details": [
       {"code": "FIELD_REQUIRED", "field": "email", "message": "Field required",
-       "meta": {"input": null}}
+       "meta": null}
     ],
     "meta": {"request_id": "…", "timestamp": "…", "path": "/api/users/", "method": "POST"}
   }
@@ -97,7 +97,7 @@ Codes a generated client must handle:
 | `AUTH_TOKEN_EXPIRED` | 401 | `POST /auth/refresh` with the refresh token, then retry once. |
 | `AUTH_TOKEN_MISSING` / `AUTH_TOKEN_INVALID` / `AUTH_INVALID_CREDENTIALS` | 401 | Clear stored tokens; send the user to login. |
 | `PERM_DENIED` (and other `PERM_*`) | 403 | Show a "no access" state — do not retry. |
-| `VALIDATION_ERROR` | 400/422 | Map `error.details[]` onto form fields via each detail's `field` (dotted for nested, `null` = non-field) and `code` (`FIELD_REQUIRED`, `FIELD_TOO_SHORT`, `FIELD_INVALID_EMAIL`, …); `meta` carries constraint context (`min_length`, `input`, …). |
+| `VALIDATION_ERROR` | 400/422 | Map `error.details[]` onto form fields via each detail's `field` (dotted for nested, `null` = non-field) and `code` (`FIELD_REQUIRED`, `FIELD_TOO_SHORT`, `FIELD_INVALID_EMAIL`, …); `meta` carries constraint context (`min_length`, `pattern`, …), never the rejected value. |
 | `RESOURCE_NOT_FOUND` | 404 | Show not-found state. |
 | `RESOURCE_CONFLICT` / `RESOURCE_ALREADY_EXISTS` | 409 | Surface the conflict (e.g. duplicate). |
 | `RATE_LIMIT_EXCEEDED` | 429 | Back off for the `Retry-After` header value (seconds) before retrying. |

@@ -415,6 +415,7 @@ DATABASE = {
 | `pool_timeout` | 30 | Seconds to wait for connection |
 | `pool_recycle` | 1800 | Recycle connections after (seconds) |
 | `echo` | False | Log SQL queries |
+| `hide_parameters` | True | Leave statement parameters out of errors and the `echo` log |
 
 ## Authentication
 

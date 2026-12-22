@@ -218,7 +218,7 @@ class TestErrorResponseSchema:
 
         resp = client.post("/login", json={"email": 42, "password": "hunter2-secret"})
         detail = next(d for d in resp.json()["error"]["details"] if d["field"] == "email")
-        assert detail["meta"]["input"] == 42  # a plain field's value still helps the caller
+        assert detail["meta"] is None
         assert "hunter2-secret" not in resp.text
 
     def test_a_body_without_a_json_content_type_is_a_422_not_a_crash(self):
