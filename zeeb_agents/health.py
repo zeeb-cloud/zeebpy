@@ -189,7 +189,7 @@ async def check_system_health(
 
         # DB connectivity
         try:
-            engine = create_engine(_sync_db_url(root))
+            engine = create_engine(_sync_db_url(root), hide_parameters=True)
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             results["db"] = "ok"

@@ -245,7 +245,7 @@ def _coerce_typed_value(column: Any, lookup: str, value: Any, lookup_string: str
     col_type = getattr(column, "type", None)
 
     def _invalid(v: Any, kind: str) -> ValidationError:
-        return ValidationError({lookup_string: [f"{v!r} is not a valid {kind}."]})
+        return ValidationError({lookup_string: [f"Not a valid {kind}."]})
 
     def _integer(v: Any, rounding: str | None) -> Any:
         if isinstance(v, int) or not isinstance(v, (str, float, decimal.Decimal)):
@@ -399,7 +399,7 @@ def lookup_to_condition(
         from zeeb_orm.exceptions import ValidationError
 
         raise ValidationError(
-            {lookup_string: [f"{value!r} is not a valid date, time or datetime."]}
+            {lookup_string: ["Not a valid date, time or datetime."]}
         ) from None
     # ...and every other value against its column's type (see the helper)
     value = _coerce_typed_value(column, lookup, value, lookup_string)

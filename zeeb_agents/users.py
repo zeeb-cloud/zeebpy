@@ -173,7 +173,7 @@ async def create_user(
 
         from sqlalchemy import create_engine, text
         from sqlalchemy import inspect as sa_inspect
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         with engine.begin() as conn:
             inspector = sa_inspect(engine)
             table = _require_user_table(inspector)
@@ -294,7 +294,7 @@ async def list_users(
     def _run() -> dict[str, Any]:
         from sqlalchemy import create_engine, text
         from sqlalchemy import inspect as sa_inspect
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         with engine.connect() as conn:
             inspector = sa_inspect(engine)
             table = _require_user_table(inspector)
@@ -340,7 +340,7 @@ async def get_user(
     def _run() -> dict[str, Any]:
         from sqlalchemy import create_engine
         from sqlalchemy import inspect as sa_inspect
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         with engine.connect() as conn:
             inspector = sa_inspect(engine)
             table = _require_user_table(inspector)
@@ -399,7 +399,7 @@ async def update_user(
     def _run() -> dict[str, Any]:
         from sqlalchemy import create_engine, text
         from sqlalchemy import inspect as sa_inspect
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         with engine.begin() as conn:
             inspector = sa_inspect(engine)
             table = _require_user_table(inspector)
@@ -463,7 +463,7 @@ async def delete_user(
     def _run() -> int:
         from sqlalchemy import create_engine, text
         from sqlalchemy import inspect as sa_inspect
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         with engine.begin() as conn:
             inspector = sa_inspect(engine)
             table = _require_user_table(inspector)
@@ -511,7 +511,7 @@ async def set_user_password(
     def _run() -> int:
         from sqlalchemy import create_engine, text
         from sqlalchemy import inspect as sa_inspect
-        engine = create_engine(_sync_db_url(root))
+        engine = create_engine(_sync_db_url(root), hide_parameters=True)
         with engine.begin() as conn:
             inspector = sa_inspect(engine)
             table = _require_user_table(inspector)

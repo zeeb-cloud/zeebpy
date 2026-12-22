@@ -152,22 +152,22 @@ async def test_uuid_strings_match_the_primary_and_foreign_key(item):
 @pytest.mark.parametrize(
     ("lookups", "message"),
     [
-        ({"views": "abc"}, "'abc' is not a valid integer."),
-        ({"views__in": ["1", "two"]}, "'two' is not a valid integer."),
-        ({"views": "3.5"}, "'3.5' is not a valid integer."),
-        ({"views": 3.5}, "3.5 is not a valid integer."),
-        ({"views__in": [3, 3.5]}, "3.5 is not a valid integer."),
-        ({"views__gt": "nan"}, "'nan' is not a valid integer."),
-        ({"views__lt": float("inf")}, "inf is not a valid integer."),
-        ({"views__gte": "1e999999999"}, "'1e999999999' is not a valid integer."),
-        ({"score": "x"}, "'x' is not a valid number."),
-        ({"price__gt": "cheap"}, "'cheap' is not a valid number."),
-        ({"active": "nope"}, "'nope' is not a valid boolean."),
-        ({"active": 2}, "2 is not a valid boolean."),
-        ({"title": True}, "True is not a valid string."),
-        ({"id": "not-a-uuid"}, "'not-a-uuid' is not a valid UUID."),
-        ({"id": 5}, "5 is not a valid UUID."),
-        ({"created__gte": "garbage"}, "'garbage' is not a valid date, time or datetime."),
+        ({"views": "abc"}, "Not a valid integer."),
+        ({"views__in": ["1", "two"]}, "Not a valid integer."),
+        ({"views": "3.5"}, "Not a valid integer."),
+        ({"views": 3.5}, "Not a valid integer."),
+        ({"views__in": [3, 3.5]}, "Not a valid integer."),
+        ({"views__gt": "nan"}, "Not a valid integer."),
+        ({"views__lt": float("inf")}, "Not a valid integer."),
+        ({"views__gte": "1e999999999"}, "Not a valid integer."),
+        ({"score": "x"}, "Not a valid number."),
+        ({"price__gt": "cheap"}, "Not a valid number."),
+        ({"active": "nope"}, "Not a valid boolean."),
+        ({"active": 2}, "Not a valid boolean."),
+        ({"title": True}, "Not a valid string."),
+        ({"id": "not-a-uuid"}, "Not a valid UUID."),
+        ({"id": 5}, "Not a valid UUID."),
+        ({"created__gte": "garbage"}, "Not a valid date, time or datetime."),
     ],
 )
 async def test_unconvertible_values_are_a_validation_error(item, lookups, message):
@@ -218,4 +218,4 @@ async def test_query_refuses_unconvertible_values_with_a_400(item, expr):
     assert response.status_code == 400, response.text
     error = response.json()["error"]
     assert error["code"] == "VALIDATION_ERROR"
-    assert "is not a valid" in error["details"][0]["message"]
+    assert "Not a valid" in error["details"][0]["message"]

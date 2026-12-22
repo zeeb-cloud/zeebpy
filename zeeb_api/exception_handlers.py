@@ -185,37 +185,53 @@ def _field_required_hint(field: str | None, body: Any) -> str | None:
     return None
 
 
-# A location segment naming a credential: its value is never echoed back.
-_SENSITIVE_FIELD_RE = re.compile(
-    r"password|passwd|passphrase|secret|token|credential|api_?key|private_?key|access_?key"
-    r"|authorization|cookie|dsn|(?:^|_)pin(?:$|_)",
-    re.IGNORECASE,
-)
+def _message_without_value(error: dict[str, Any], constraints: dict[str, Any]) -> str:
+    """The error's message, unless it quotes the rejected value.
 
-
-def _echoable_input(loc: Any, value: Any) -> bool:
-    """Whether a validation error may echo the value it rejected.
-
-    A scalar is echoed - it is what a caller needs to see what was wrong - but
-    never one under a credential-like field name (``password``, ``client_secret``,
-    ``pin``...), and never anything but a JSON scalar. An object or a list is
-    never echoed: for a missing field
-    Pydantic reports the *whole* enclosing object as the input, so echoing it
-    handed the caller's other fields - a password beside a missing email -
-    back in the error, and from there into logs and proxies.
+    Pydantic's own messages state the rule, with a few exceptions; a message a
+    validator wrote, or passed on from ``int(value)``, can hold anything.
     """
-    # Only a JSON scalar: raw bytes (a body sent without a JSON content type
-    # arrives as bytes and fails as a whole) cannot be rendered into the
-    # envelope at all, and crashed the handler instead of answering 422.
-    if value is not None and not isinstance(value, (str, int, float, bool)):
-        return False
-    return not any(isinstance(part, str) and _SENSITIVE_FIELD_RE.search(part) for part in loc or ())
+    message = error.get("msg", "Invalid value")
+    ctx = error.get("ctx") or {}
+    match error.get("type"):
+        case "union_tag_invalid":
+            return (
+                f"Input tag found using {ctx.get('discriminator')} does not match any of the "
+                f"expected tags: {ctx.get('expected_tags')}"
+            )
+        case "byte_size_unit":
+            return "could not interpret byte unit"
+        case "zoneinfo_str":
+            return "invalid timezone"
+        case "value_error" if "'" in str(ctx.get("reason", "")):
+            # EmailStr: the reason quotes the part of the address it is about.
+            return "value is not a valid email address"
+
+    value = error.get("input")
+    if (
+        isinstance(value, str)
+        and len(value) >= _QUOTED_VALUE_LENGTH
+        and value not in {str(limit) for limit in constraints.values()}
+        and re.search(rf"(?<!\w){re.escape(value)}(?!\w)", message)
+    ):
+        return "Invalid value"
+    return message
+
+
+#: A shorter value turns up in a message by chance ("a" in "a valid integer").
+_QUOTED_VALUE_LENGTH = 4
 
 
 def _parse_pydantic_errors(
     errors: list[dict[str, Any]], body: Any = None
 ) -> list[ErrorDetail]:
-    """Convert Pydantic validation errors to ErrorDetails."""
+    """Convert Pydantic validation errors to ErrorDetails.
+
+    A detail names the field, the reason and the constraint, never the value
+    that was rejected: it may be a credential whatever its field is called (for
+    a missing field it is the whole enclosing object), and an answer ends up in
+    logs and proxies. The caller knows what it sent.
+    """
     details = []
 
     for error in errors:
@@ -225,6 +241,10 @@ def _parse_pydantic_errors(
         # Skip "body" prefix from FastAPI
         if loc and loc[0] in ("body", "query", "path", "header", "cookie"):
             loc = loc[1:]
+
+        # An invalid key of a mapping is itself the rejected value.
+        if len(loc) > 1 and loc[-1] == "[key]":
+            loc = (*loc[:-2], loc[-1])
 
         field = ".".join(str(x) for x in loc) if loc else None
 
@@ -242,14 +262,6 @@ def _parse_pydantic_errors(
                 if key in ctx:
                     meta[key] = ctx[key]
 
-        # Include the offending value when it is safe to echo (for debugging)
-        if "input" in error and _echoable_input(loc, error["input"]):
-            input_val = error["input"]
-            # Truncate long values
-            if isinstance(input_val, str) and len(input_val) > 100:
-                input_val = input_val[:100] + "..."
-            meta["input"] = input_val
-
         # Guide callers past the most common create/update mistake: a missing
         # required field whose value was sent under a near-miss/foreign-key name.
         if code == ErrorCode.FIELD_REQUIRED.value:
@@ -260,7 +272,7 @@ def _parse_pydantic_errors(
         details.append(ErrorDetail(
             code=code,
             field=field,
-            message=error.get("msg", "Invalid value"),
+            message=_message_without_value(error, meta),
             meta=meta if meta else None,
         ))
 
@@ -365,17 +377,18 @@ async def generic_exception_handler(
     the exception type, message and traceback as one ``SERVER_ERROR`` detail;
     otherwise nothing about the exception leaves the server.
     """
-    formatted = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-    # Log the full traceback for debugging
+    # Never the exception's text in the message: it can quote whatever was being
+    # handled. exc_info leaves it to the formatter the application configured.
     logger.error(
-        f"Unhandled exception: {type(exc).__name__}: {exc}\n"
-        f"Path: {request.url.path}\n"
-        f"Method: {request.method}\n"
-        f"Traceback:\n{formatted}"
+        "Unhandled exception: %s %s",
+        request.method,
+        request.url.path,
+        exc_info=(type(exc), exc, exc.__traceback__),
     )
 
     details = None
     if _debug_enabled(request):
+        formatted = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
         details = [
             ErrorDetail(
                 code=ErrorCode.SERVER_ERROR.value,

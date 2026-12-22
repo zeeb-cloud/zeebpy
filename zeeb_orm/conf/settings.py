@@ -19,6 +19,8 @@ class DatabaseConfig:
     pool_recycle: int = 1800
     pool_pre_ping: bool = True
     connect_args: dict[str, Any] = field(default_factory=dict)
+    #: Leave statement parameters out of error messages and of the echo log.
+    hide_parameters: bool = True
 
     @classmethod
     def from_env(cls, prefix: str = "DATABASE") -> DatabaseConfig:
@@ -31,6 +33,7 @@ class DatabaseConfig:
             pool_timeout=int(os.environ.get(f"{prefix}_POOL_TIMEOUT", "30")),
             pool_recycle=int(os.environ.get(f"{prefix}_POOL_RECYCLE", "1800")),
             pool_pre_ping=os.environ.get(f"{prefix}_POOL_PRE_PING", "true").lower() != "false",
+            hide_parameters=os.environ.get(f"{prefix}_HIDE_PARAMETERS", "true").lower() != "false",
         )
 
 

@@ -25,7 +25,7 @@ lookups, and unhandled crashes — into this shape.
         "code": "FIELD_TOO_SHORT",
         "field": "username",
         "message": "String should have at least 3 characters",
-        "meta": {"min_length": 3, "input": "ab"}
+        "meta": {"min_length": 3}
       }
     ],
     "meta": {
@@ -43,7 +43,7 @@ lookups, and unhandled crashes — into this shape.
 | `success` | bool | Always `false` on errors (success responses do not use this envelope). |
 | `error.code` | str | Primary machine-readable code (see the taxonomy below). Branch on this, not on `message`. |
 | `error.message` | str | Human-readable English text for debugging/logging — translate `code` client-side instead of displaying this. |
-| `error.details[]` | list | Zero or more field-level errors: `code`, `field` (`null` for non-field errors), `message`, optional `meta` (constraint context such as `min_length`, `pattern`, truncated `input`). |
+| `error.details[]` | list | Zero or more field-level errors: `code`, `field` (`null` for non-field errors), `message`, optional `meta` (constraint context such as `min_length`, `pattern`; never the rejected value). |
 | `error.meta` | object | `request_id` (taken from an `X-Request-ID` / `X-Correlation-ID` / `Request-ID` header when it is a plain token — at most 128 characters of letters, digits and `-_.:/+=` — else generated), ISO-8601 `timestamp`, request `path` and `method`. |
 
 The Pydantic models behind the envelope — `ErrorResponse`, `ErrorBody`,
@@ -274,12 +274,12 @@ code.
    `VALIDATION_ERROR`; each Pydantic error is mapped to a `FIELD_*` code
    (e.g. `missing` → `FIELD_REQUIRED`, `string_too_short` → `FIELD_TOO_SHORT`,
    `enum` → `FIELD_INVALID_CHOICE`, `uuid_parsing` → `FIELD_INVALID_UUID`),
-   with constraint context and the (truncated) offending input in
-   `details[].meta`. The input is echoed only when it is a single value under
-   a field whose name is not a credential (`password`, `*secret*`, `*token*`,
-   `pin`, `api_key`, `dsn`, ...): an object or a list never is — for a missing
-   field Pydantic reports the whole enclosing body as the input, which would
-   hand the caller's other fields, a password included, back in the error.
+   with constraint context (`min_length`, `pattern`, ...) in `details[].meta`.
+   The rejected value is never repeated, whatever its field is called: it may be
+   a credential, and answers end up in logs and proxies. A message that quotes it
+   whole, such as Python's `invalid literal for int()` out of a validator, becomes
+   `Invalid value`. Part of a value in a message of your own is sent as you wrote
+   it, so leave that out yourself.
    The `body`/`query`/`path` location prefix is stripped from `field`; nested
    paths are dotted (`"address.zip"`).
 3. **Starlette/FastAPI `HTTPException`** → status code mapped through
@@ -309,9 +309,11 @@ code.
    Note this is `RESOURCE_CONFLICT`, **not** `RESOURCE_ALREADY_EXISTS` — a
    duplicate-key write and a state conflict share one code.
 6. **Catch-all `Exception`** → 500 `SERVER_ERROR` with the generic message
-   `"Internal server error"`; the full traceback is logged to the `zeeb_api`
-   logger. With `DEBUG` off (neither `app.debug` nor `settings.DEBUG`) nothing
-   about the exception leaves the server and `details` is empty. With `DEBUG`
+   `"Internal server error"`. The `zeeb_api.exception_handlers` logger records
+   `Unhandled exception: <METHOD> <path>` with the exception in `exc_info`: a
+   formatter prints the traceback, and one of your own decides how much of it.
+   The path is the one requested, with its parameters.
+   With `DEBUG` off (neither `app.debug` nor `settings.DEBUG`) nothing about the exception leaves the server and `details` is empty. With `DEBUG`
    on, `details` holds one `SERVER_ERROR` entry whose `message` is
    `"<ExceptionType>: <message>"` and whose `meta` carries `exception` and
    `traceback`.

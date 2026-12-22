@@ -24,6 +24,7 @@ _DATABASE_KEYS = (
     "pool_recycle",
     "pool_pre_ping",
     "connect_args",
+    "hide_parameters",
 )
 
 

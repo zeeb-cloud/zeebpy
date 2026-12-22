@@ -169,7 +169,7 @@ class Field(Generic[T]):
                 c[0] if isinstance(c, (list, tuple)) else c for c in self.choices
             ]
             if value not in valid_choices:
-                errors.append(f"Value {value!r} is not a valid choice.")
+                errors.append("Not a valid choice.")
 
         for validator in self.validators:
             try:
