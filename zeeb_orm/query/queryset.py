@@ -1611,13 +1611,13 @@ class QuerySet(Generic[ModelT]):
         if order_clauses:
             stmt = stmt.order_by(*order_clauses)
 
-        # One FROM clause containing all registered JOINs
-        if joins.has_joins:
-            stmt = stmt.select_from(joins.apply(table))
-        elif table not in stmt.get_final_froms():
-            # Nothing selected reads the table (values("one") over a constant
-            # annotation): still one row per object, never a bare SELECT.
-            stmt = stmt.select_from(table)
+        # One FROM clause: the table and all registered JOINs. It is always
+        # stated, never left to SQLAlchemy to derive from the columns: they may
+        # not read the table (values("one") over a constant annotation is still
+        # one row per object), Subquery and Exists replace them, and asking
+        # (get_final_froms()) builds a compile state outside the compiled cache
+        # on every query.
+        stmt = stmt.select_from(joins.apply(table))
 
         # Apply distinct
         if self._distinct_fields:

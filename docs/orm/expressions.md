@@ -572,6 +572,9 @@ posts = await Post.objects.annotate(
 ).filter(has_comments=True)
 ```
 
+Without an `OuterRef` the subquery is the same for every row:
+`Exists(Comment.objects.all())` asks whether there is any comment at all.
+
 ## Value Expression
 
 Wrap Python values for use in expressions:
