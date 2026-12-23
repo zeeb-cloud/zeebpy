@@ -205,7 +205,7 @@ sqlalchemy==2.1.10
     # via
     #   zeebpy (pyproject.toml)
     #   alembic
-starlette==1.11.1
+starlette==1.11.2
     # via fastapi
 tomli==2.5.0
     # via pip-audit
