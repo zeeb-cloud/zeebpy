@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import ast
 import difflib
+import io
 import re
+import tokenize
 from pathlib import Path
 from typing import Any
 
@@ -1160,6 +1162,7 @@ _RELATION_TARGET_RE = re.compile(
 )
 #: The name of every ``@action``-decorated method, with the class it sits in.
 _VIEWSET_CLASS_RE = re.compile(r"^class\s+(\w+)ViewSet\b", re.MULTILINE)
+_VIEWSET_NAME_RE = re.compile(r"(\w+)ViewSet$")
 _ACTION_RE = re.compile(r"@action\([^)]*\)\s*(?:async\s+)?def\s+(\w+)", re.DOTALL)
 _PERMISSION_RE = re.compile(r"permission_classes\s*=\s*\[([^\]]*)\]")
 
@@ -1194,7 +1197,51 @@ class _Sources:
 
 
 def _viewset_bodies(text: str) -> dict[str, str]:
-    """``entity -> the source of its ViewSet class``, split on class boundaries."""
+    """``entity -> the source of its ViewSet class``, as the module defines it.
+
+    A class written out in a string or a comment is none, and what a comment or
+    a docstring inside the class says is blanked: only code tells what the
+    resource permits. A file that does not parse is split on what looks like a
+    class.
+    """
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return _viewset_bodies_by_pattern(text)
+    code = _without_remarks(text, tree)
+    return {
+        match.group(1): "".join(code[node.lineno - 1 : node.end_lineno])
+        for node in tree.body
+        if isinstance(node, ast.ClassDef) and (match := _VIEWSET_NAME_RE.match(node.name))
+    }
+
+
+def _without_remarks(text: str, tree: ast.Module) -> list[str]:
+    """The lines of *text*, its comments and its strings that stand alone (docstrings) blanked."""
+    # Split as the tokenizer counts lines: a form feed or U+2028 in a string ends none.
+    lines = io.StringIO(text).readlines()
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.COMMENT:
+            row, column = token.start
+            lines[row - 1] = lines[row - 1][:column] + "\n"
+    alone = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+    ]
+    # The last first: what is blanked moves only what stands behind it.
+    for node in sorted(alone, key=lambda node: (node.lineno, node.col_offset), reverse=True):
+        if isinstance(node.value.value, str) and node.end_lineno and node.end_col_offset:
+            # What stands beside it on its first and last line stays; the offsets count bytes.
+            before = lines[node.lineno - 1].encode()[: node.col_offset].decode()
+            after = lines[node.end_lineno - 1].encode()[node.end_col_offset :].decode()
+            for row in range(node.lineno, node.end_lineno):
+                lines[row - 1] = "\n"
+            lines[node.end_lineno - 1] = f"{before}''{after}"
+    return lines
+
+
+def _viewset_bodies_by_pattern(text: str) -> dict[str, str]:
     bodies: dict[str, str] = {}
     matches = list(_VIEWSET_CLASS_RE.finditer(text))
     for index, match in enumerate(matches):
