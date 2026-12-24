@@ -254,29 +254,31 @@ def to_class_name(name: str) -> str:
     return "".join(word.capitalize() for word in name.replace("-", "_").split("_"))
 
 
-def _resolve_dir(directory: str, cache: dict[str, Path]) -> Path:
-    """``Path(directory).resolve()`` for an absolute *directory*, one stat per new component.
+def _resolve_dir(directory: str, cache: dict[str, str]) -> str:
+    """The absolute *directory* with its symlinks resolved, one stat per new component.
 
     Resolves the parent first (cached), then checks only the last component: a
     symlink is resolved in full, anything else is appended. Directories share
     their ancestors, so a sweep over every loaded module stats each directory
-    once instead of every component of every path.
+    once instead of every component of every path. Strings, not paths: a sweep
+    compares each of thousands of modules, and a ``Path`` comparison is what
+    made it slow.
     """
     cached = cache.get(directory)
     if cached is not None:
         return cached
     parent, name = os.path.split(directory)
     if not name or parent == directory:
-        resolved = Path(directory)
+        resolved = directory
     else:
-        candidate = _resolve_dir(parent, cache) / name
-        resolved = candidate.resolve() if os.path.islink(candidate) else candidate
+        candidate = os.path.join(_resolve_dir(parent, cache), name)
+        resolved = os.path.realpath(candidate) if os.path.islink(candidate) else candidate
     cache[directory] = resolved
     return resolved
 
 
 def _is_project_module(
-    name: str, module: object, root: Path, resolved_dirs: dict[str, Path] | None = None
+    name: str, module: object, root: Path, resolved_dirs: dict[str, str] | None = None
 ) -> bool:
     """Whether *module* is the target project's own code.
 
@@ -302,12 +304,13 @@ def _is_project_module(
         directory, filename = os.path.split(os.fspath(file))
         if resolved_dirs is None:
             resolved_dirs = {}
-        path = _resolve_dir(os.path.abspath(directory), resolved_dirs) / filename
-        if not path.is_relative_to(root):
-            return False
-        first = path.relative_to(root).parts[0]
-    except (OSError, ValueError, IndexError):
+        path = os.path.join(_resolve_dir(os.path.abspath(directory), resolved_dirs), filename)
+    except (OSError, ValueError):
         return False
+    inside = os.path.join(root, "")
+    if not path.startswith(inside):
+        return False
+    first = path[len(inside) :].split(os.sep, 1)[0]
     return first in (top, f"{top}.py", "migrations")
 
 
@@ -334,7 +337,7 @@ def forget_loaded_project_code(project_root: Path) -> list[str]:
     from zeeb_orm.models.base import _model_registry, metadata
 
     root = Path(project_root).resolve()
-    resolved_dirs: dict[str, Path] = {}
+    resolved_dirs: dict[str, str] = {}
     dropped = [
         name
         for name, module in list(sys.modules.items())
