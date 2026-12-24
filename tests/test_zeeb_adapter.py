@@ -76,3 +76,53 @@ async def test_defining_the_same_entity_twice_converges(project: Path):
 
     assert (again.success, again.status) == (True, "skipped"), again.message
     assert (project / "apps" / "shop" / "models.py").read_text() == models
+
+
+OPEN = "class OrderViewSet(ModelViewSet):\n    permission_classes = []\n"
+STRICT = "class OrderViewSet(ModelViewSet):\n    permission_classes = [IsAdminUser]\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "permissions"),
+    [
+        (OPEN, ""),
+        (STRICT, "IsAdminUser"),
+        (OPEN + f'\nEXAMPLE = """\n{STRICT}"""\n', ""),
+        (STRICT + f'\nEXAMPLE = """\n{OPEN}"""\n', "IsAdminUser"),
+        (f'"""\n{STRICT}"""\n' + OPEN, ""),
+        (
+            "class OrderViewSet(ModelViewSet):\n"
+            '    """Grüße: permission_classes = [IsAdminUser]"""\n'
+            "    # permission_classes = [IsAuthenticated]\n"
+            "    permission_classes = [  # who may\n        AllowAny,\n    ]\n",
+            "AllowAny",
+        ),
+        ('class OrderViewSet(ModelViewSet): "é"; permission_classes = [AllowAny]\n', "AllowAny"),
+        (
+            'class OrderViewSet(V): "permission_classes = [A]"; "é"; permission_classes = [B]\n',
+            "B",
+        ),
+        (OPEN + "\n\nclass Report:\n    permission_classes = [IsAdminUser]\n", ""),
+        (STRICT + "\n\n" + OPEN, ""),
+        (STRICT + "\n\ndef broken(:\n", "IsAdminUser"),
+    ],
+    ids=[
+        "open",
+        "strict",
+        "a-stricter-one-in-a-string-below",
+        "an-open-one-in-a-string-below",
+        "in-the-modules-docstring",
+        "a-docstring-and-remarks-inside",
+        "on-one-line",
+        "two-strings-on-one-line",
+        "another-class-below",
+        "defined-twice-the-last-counts",
+        "a-module-that-does-not-parse",
+    ],
+)
+def test_what_a_resource_permits_is_read_from_its_code_alone(source: str, permissions: str):
+    from zeeb_adapter.adapter import _PERMISSION_RE, _viewset_bodies
+
+    match = _PERMISSION_RE.search(_viewset_bodies(source)["Order"])
+    assert match is not None
+    assert match.group(1).strip().rstrip(",") == permissions
