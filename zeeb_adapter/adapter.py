@@ -1225,13 +1225,13 @@ def _without_remarks(text: str, tree: ast.Module) -> list[str]:
             row, column = token.start
             lines[row - 1] = lines[row - 1][:column] + "\n"
     alone = [
-        node
+        node.value
         for node in ast.walk(tree)
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
     ]
     # The last first: what is blanked moves only what stands behind it.
     for node in sorted(alone, key=lambda node: (node.lineno, node.col_offset), reverse=True):
-        if isinstance(node.value.value, str) and node.end_lineno and node.end_col_offset:
+        if isinstance(node.value, str) and node.end_lineno and node.end_col_offset:
             # What stands beside it on its first and last line stays; the offsets count bytes.
             before = lines[node.lineno - 1].encode()[: node.col_offset].decode()
             after = lines[node.end_lineno - 1].encode()[node.end_col_offset :].decode()
