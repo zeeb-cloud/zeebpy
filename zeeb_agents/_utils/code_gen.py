@@ -759,8 +759,9 @@ def render_viewset_class(
     *operations* names the API operations to expose (see
     :func:`resolve_viewset_base`); ``None`` falls back to the *read_only* flag.
 
-    *owner_field* wires object ownership: a ``perform_create`` that stamps the
-    authenticated user into ``<owner_field>_id`` server-side, plus — when
+    *owner_field* wires object ownership: an ``owner_field`` attribute, which
+    ``IsOwner``/``IsOwnerOrReadOnly`` read the owner from, a ``perform_create``
+    that stamps the authenticated user into ``<owner_field>_id`` server-side, plus — when
     *owner_scoped_reads* is set — a ``get_queryset`` that filters reads to the
     caller's own rows. The matching permission class is the caller's job.
 
@@ -799,6 +800,8 @@ def render_viewset_class(
     ]
     if authentication:
         lines.append(f"    authentication_classes = [{', '.join(authentication)}]")
+    if owner_field:
+        lines.append(f"    owner_field = {render_py_literal(owner_field)}")
     if lookup_field:
         lines.append(f"    lookup_field = {render_py_literal(lookup_field)}")
     if pagination:
@@ -824,8 +827,9 @@ def render_viewset_class(
         lines.append(f"    query_fields = {render_list_literal(query_fields)}")
     if owner_field:
         # Ownership is three things, not one: the permission class checks the
-        # object, perform_create stamps the owner server-side (never trusting
-        # the body), and get_queryset stops one user listing another's rows.
+        # object (against the owner_field above), perform_create stamps the owner
+        # server-side (never trusting the body), and get_queryset stops one user
+        # listing another's rows.
         # Emitting only the permission class left the first two to the agent.
         lines.append("")
         lines.append("    async def perform_create(self, serializer):")

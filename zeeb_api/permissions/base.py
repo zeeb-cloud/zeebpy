@@ -117,11 +117,14 @@ class IsOwner(BasePermission):
     """
     Object-level permission to only allow owners of an object.
 
-    Assumes the model has an `owner` or `user` attribute.
+    The owner is read from the field named by, in this order: ``owner_field``
+    on the permission class, ``owner_field`` on the view, or — when neither
+    names one — ``owner``, then ``user``.
     """
 
     message = "You do not have permission to access this object."
-    owner_field = "owner"  # Can be overridden
+    #: The field a subclass reads the owner from; ``None`` leaves it to the view.
+    owner_field: str | None = None
 
     async def has_object_permission(
         self,
@@ -138,16 +141,30 @@ class IsOwner(BasePermission):
         if user_id is None:
             return False
 
-        owner_id = _owner_id(obj, self.owner_field)
-        if owner_id is None and self.owner_field != "user":
-            # Try 'user' as fallback
-            owner_id = _owner_id(obj, "user")
+        owner_id = next(
+            (
+                found
+                for field in self._owner_fields(view)
+                if (found := _owner_id(obj, field)) is not None
+            ),
+            None,
+        )
         if owner_id is None:
             return False
 
         # Compare as strings: a database user's id is a UUID, while a
         # token-only user carries the ``sub`` claim as a string.
         return str(owner_id) == str(user_id)
+
+    def _owner_fields(self, view: ViewSet) -> tuple[str, ...]:
+        if self.owner_field:
+            return (self.owner_field, "user")
+        named = getattr(view, "owner_field", None)
+        if isinstance(named, str) and named:
+            # The view says which column owns its rows: a row without an owner
+            # there has none, whatever another relation to a user holds.
+            return (named,)
+        return ("owner", "user")
 
 
 def _owner_id(obj: Any, field: str) -> Any:
