@@ -143,8 +143,9 @@ async def create_viewset(
         owner_field: Name of the FK to the user model that owns each row (e.g.
             ``"owner"``). Generates a ``perform_create`` that stamps the
             authenticated user server-side — the client can never claim
-            ownership through the request body. Pair it with the ``IsOwner`` /
-            ``IsOwnerOrReadOnly`` permission class.
+            ownership through the request body — and an ``owner_field``
+            attribute, which the ``IsOwner`` / ``IsOwnerOrReadOnly`` permission
+            class to pair it with checks the caller against.
         owner_scoped_reads: Also generate a ``get_queryset`` restricting every
             read to the caller's own rows (anonymous callers see nothing). Use
             for private data; leave off when rows are publicly readable and only

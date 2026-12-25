@@ -72,9 +72,10 @@ class ArticleViewSet(ModelViewSet):
 
 ### IsOwner
 
-Object-level permission allowing only the object's owner (the model's
-`owner` attribute by default, falling back to `user`; override with
-`owner_field`). For a foreign key the stored column (`owner_id`) is compared
+Object-level permission allowing only the object's owner: the model's `owner`
+attribute by default, falling back to `user`. A model that calls it otherwise
+names it with `owner_field`, on the viewset or on a permission class of its own
+(which wins over the viewset's). For a foreign key the stored column (`owner_id`) is compared
 with the user's id — the relation is never loaded — so an owner is recognised
 whether or not `owner` was fetched with `select_related`. Ids are compared as
 strings, so a UUID primary key matches a token's string `sub`.
@@ -83,6 +84,12 @@ strings, so a UUID primary key matches a token's string `sub`.
 from zeeb_api.permissions import IsOwner
 
 
+class ArticleViewSet(ModelViewSet):
+    permission_classes = [IsOwner]
+    owner_field = "author"
+
+
+# The same in one permission class, for several viewsets:
 class ArticleOwnerPermission(IsOwner):
     owner_field = "author"
 

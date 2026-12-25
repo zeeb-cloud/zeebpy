@@ -377,7 +377,9 @@ the caller never has to infer it from the base class.
 `request.state.user` onto that foreign key in `perform_create`, so a client
 cannot claim another user's row by sending a different id. Adding
 `owner_scoped_reads=True` also filters list/retrieve to the caller's own rows.
-Prefer this over hand-written `perform_create` bodies.
+Prefer this over hand-written `perform_create` bodies. The viewset names the
+column (`owner_field = "author"`), and `IsOwner`/`IsOwnerOrReadOnly` compare the
+caller with it, whatever it is called.
 
 Update an existing viewset with the same option names:
 

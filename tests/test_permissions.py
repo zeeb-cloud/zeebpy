@@ -250,3 +250,59 @@ async def test_is_owner_denies_someone_else():
         _request("PATCH", _User(uuid.uuid4())), None, gadget
     ) is False
     assert await IsOwner().has_object_permission(_request("PATCH", None), None, gadget) is False
+
+
+# --------------------------------------------------------------------------- #
+# Which field the owner is read from
+# --------------------------------------------------------------------------- #
+
+
+class _Row:
+    def __init__(self, **ids):
+        for name, value in ids.items():
+            setattr(self, f"{name}_id", value)
+
+
+class _AuthorView:
+    owner_field = "author"
+
+
+class _NamesNone:
+    owner_field = None
+
+
+async def test_the_view_names_the_owners_field():
+    """An endpoint owned through ``author`` used to refuse its own authors."""
+    from zeeb_api.permissions import IsOwner, IsOwnerOrReadOnly
+
+    async def allowed(permission, view, row, method="PATCH"):
+        return await permission().has_object_permission(_request(method, _User("me")), view, row)
+
+    mine, theirs = _Row(author="me"), _Row(author="you")
+    for permission in (IsOwner, IsOwnerOrReadOnly):
+        assert await allowed(permission, _AuthorView(), mine) is True
+        assert await allowed(permission, _AuthorView(), theirs) is False
+        # The named column alone decides: no other relation to a user opens a row.
+        assert await allowed(permission, _AuthorView(), _Row(author="you", owner="me")) is False
+        assert await allowed(permission, _AuthorView(), _Row(author=None, user="me")) is False
+        # Nothing named: owner, then user, and never a column nobody named.
+        for view in (None, _NamesNone()):
+            assert await allowed(permission, view, _Row(owner="me", user="you")) is True
+            assert await allowed(permission, view, _Row(owner=None, user="me")) is True
+            assert await allowed(permission, view, mine) is False
+    assert await allowed(IsOwner, _AuthorView(), theirs, "GET") is False
+    assert await allowed(IsOwnerOrReadOnly, _AuthorView(), theirs, "GET") is True
+
+
+async def test_a_permission_class_that_names_the_field_wins_over_the_view():
+    from zeeb_api.permissions import IsOwner
+
+    class IsEditor(IsOwner):
+        owner_field = "editor"
+
+    async def allowed(row):
+        request = _request("PATCH", _User("me"))
+        return await IsEditor().has_object_permission(request, _AuthorView(), row)
+
+    assert await allowed(_Row(author="you", editor="me")) is True
+    assert await allowed(_Row(author="me", editor="you")) is False

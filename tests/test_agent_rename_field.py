@@ -134,6 +134,26 @@ async def test_code_the_rename_cannot_follow_refuses_it_and_writes_nothing(proje
     assert {name: _source(project, name) for name in before} == before
 
 
+async def test_renaming_the_owner_keeps_the_endpoint_owned(project: Path):
+    """The viewset names the column its permission class reads: renamed with it."""
+    fields = [{"name": "text", "type": "CharField", "max_length": 50}]
+    fields.append({"name": "owner", "type": "ForeignKey", "to": "User", "null": True})
+    assert (await agents.create_model("blog", "Note", fields, project_id=project)).success
+    await agents.create_serializer("blog", "Note", project_id=project)
+    created = await agents.create_viewset(
+        "blog", "Note", permission="IsOwnerOrReadOnly", owner_field="owner", project_id=project
+    )
+    assert created.success, created.message
+    assert '    owner_field = "owner"\n' in _source(project, "views.py")
+
+    renamed = await agents.rename_field("blog", "Note", "owner", "author", project_id=project)
+
+    assert renamed.success, renamed.message
+    views = _source(project, "views.py")
+    assert '    owner_field = "author"\n' in views and 'validated_data["author_id"]' in views
+    assert 'validated_data["owner_id"]' not in views
+
+
 async def test_accepting_the_rename_keeps_the_columns_data(project: Path):
     await _post_endpoint(project)
     assert (await agents.make_migrations(name="initial", project_id=project)).success
