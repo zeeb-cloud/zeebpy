@@ -61,7 +61,7 @@ email-validator==2.4.0
     # via pydantic
 execnet==2.1.2
     # via pytest-xdist
-fastapi==0.168.3
+fastapi==0.168.4
     # via zeebpy (pyproject.toml)
 filelock==4.7.0
     # via cachecontrol
