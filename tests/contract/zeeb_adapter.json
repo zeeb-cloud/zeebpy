@@ -523,6 +523,27 @@
    ]
   ]
  },
+ "set_filters": {
+  "data_keys": [],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "entity_name",
+    false
+   ],
+   [
+    "filters",
+    false
+   ],
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
  "set_setting": {
   "data_keys": [],
   "params": [

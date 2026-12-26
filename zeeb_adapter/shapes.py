@@ -772,6 +772,9 @@ class Vocabulary(BaseModel):
 
     field_types: list[str] = Field(default_factory=lambda: list(NEUTRAL_FIELD_TYPES))
     permission_classes: list[str] = Field(default_factory=list)
+    #: Those that can guard an ``endpoint`` function, which has no object and no
+    #: model. Empty: the framework writes such a route without a guard.
+    endpoint_permission_classes: list[str] = Field(default_factory=list)
     pagination_styles: list[str] = Field(default_factory=list)
     function_kinds: list[str] = Field(default_factory=lambda: list(FUNCTION_KINDS))
     hook_triggers: list[str] = Field(default_factory=lambda: list(HOOK_TRIGGERS))

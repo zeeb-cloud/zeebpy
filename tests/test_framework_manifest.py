@@ -16,7 +16,7 @@ _MANIFEST = _ROOT / "framework-port.toml"
 #: the port's own table, and the contract snapshot already pins every operation).
 _PORT_GROUPS = {
     "core", "http_resources", "functions", "tests", "auth", "users", "config",
-    "logs", "deploy", "data", "migrations", "rollback", "renames",
+    "logs", "deploy", "data", "migrations", "rollback", "renames", "filters",
 }  # fmt: skip
 
 

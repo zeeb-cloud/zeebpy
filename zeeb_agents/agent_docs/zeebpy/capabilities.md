@@ -90,7 +90,7 @@ is being solved.
 | `{prefix}search_code(pattern, glob="**/*.py")` | Search for a regex pattern across project source files. |
 | `{prefix}write_file(path, content)` | Write (or overwrite) a file in the project. |
 
-### Advanced (98)
+### Advanced (99)
 
 One tool per object. Fully supported — the feature compiler runs
 exactly these — but reach for them only when a spec cannot express
@@ -145,7 +145,7 @@ the change. Grouped by category below.
 | Tool | Description |
 |---|---|
 | `{prefix}add_viewset_action(app, model_name, action_name, detail=True, methods=None, body=None, url_path=None, request_serializer=None, response_serializer=None, request_schema=None, response_schema=None, permission=None, imports=None, if_exists="error")` | Append a custom ``@action`` method to an existing ViewSet. |
-| `{prefix}create_route(app, path, method, function_name, response_model=None, body=None, imports=None, if_exists="error")` | Append a standalone FastAPI route handler to ``apps/{app}/views.py`` **and wire it up**. |
+| `{prefix}create_route(app, path, method, function_name, response_model=None, body=None, imports=None, if_exists="error", permission=None)` | Append a standalone FastAPI route handler to ``apps/{app}/views.py`` **and wire it up**. |
 | `{prefix}create_viewset(app, model_name, serializer_class=None, permission="IsAuthenticatedOrReadOnly", read_only=False, lookup_field=None, pagination=None, throttles=None, search_fields=None, ordering_fields=None, filterset=None, authentication=None, operations=None, owner_field=None, owner_scoped_reads=False, if_exists="error", register=False, url_prefix=None, query_fields=None)` | Append a ``ModelViewSet`` subclass to ``apps/<app>/views.py``. |
 | `{prefix}delete_viewset(app, model_name)` | Remove ``<ModelName>ViewSet`` and the imports only it used. |
 | `{prefix}generate_crud(app, model_name, fields, serializer_fields=None, read_only_fields=None, permission="IsAuthenticatedOrReadOnly", meta=None, extra_fields=None, validate_fields=None, read_only=False, lookup_field=None, pagination=None, throttles=None, search_fields=None, ordering_fields=None, filterset=None, authentication=None, url_prefix=None, migrate=False)` | One-shot scaffold: create model + serializer + viewset + register route — wired and served. |
@@ -303,6 +303,7 @@ the change. Grouped by category below.
 | Tool | Description |
 |---|---|
 | `{prefix}create_filterset(app, model_name, filter_fields, if_exists="error")` | Create a ``FilterSet`` class in ``apps/<app>/filters.py``. |
+| `{prefix}set_filterset(app, model_name, filter_fields)` | Make ``<ModelName>Filter`` filter by exactly *filter_fields*: written, changed, or removed. |
 
 #### API Configuration
 

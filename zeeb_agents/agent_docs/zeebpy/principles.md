@@ -61,7 +61,7 @@ Rules you can rely on:
 
 `already_exists`, `app_not_found`, `archive_missing`, `delete_incomplete`, `delete_migration_missing`,
 `delete_pending`, `dependency_missing`,
-`env_key_not_found`, `feature_active`, `feature_archived`, `feature_in_use`,
+`env_key_not_found`, `feature_active`, `feature_archived`, `feature_in_use`, `filterset_in_use`,
 `feature_not_found`,
 `manifest_version_unsupported`,
 `field_in_use`, `field_not_found`, `file_not_found`, `function_not_found`,

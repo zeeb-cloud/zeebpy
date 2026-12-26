@@ -189,6 +189,27 @@ class ArticleViewSet(ModelViewSet):
             return [IsAdminUser()]
 ```
 
+## Plain Routes
+
+For a route that is not a viewset's, use the `require_permissions()` dependency:
+
+```python
+from fastapi import APIRouter, Depends, Request
+from zeeb_api.permissions import IsAdminUser, require_permissions
+
+router = APIRouter()
+
+
+@router.get("/stats", dependencies=[Depends(require_permissions(IsAdminUser))])
+async def stats(request: Request):
+    return {"signed_in": request.state.user.id}
+```
+
+Every class must allow the request. The answers are a viewset's: 401 for a caller
+who is not signed in, 403 for one who may not, both before the body is validated.
+A route has no object, so only `has_permission` is asked: `IsOwner` would let every
+signed-in caller in, and `ModelPermissions` nobody.
+
 ## Custom Permission Classes
 
 ### Basic Custom Permission

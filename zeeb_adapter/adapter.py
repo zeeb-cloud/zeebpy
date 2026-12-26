@@ -39,6 +39,7 @@ from zeeb_agents.feature_spec import (
     _transition_action_op,
 )
 from zeeb_agents.permissions_scaffold import _LOGIC_PRESETS
+from zeeb_agents.routes import ROUTE_PERMISSIONS_REFUSED
 from zeeb_orm.scaffold.naming import pluralize
 
 from .shapes import (
@@ -728,8 +729,12 @@ async def remove_field(
 
 
 async def remove_entity(app: str, entity_name: str, project_root: Path | None = None) -> OpResult:
-    """Delete the entity's model; one already gone is ``absent``."""
-    return await _call(
+    """Delete the entity's model and its FilterSet; an entity already gone is ``absent``.
+
+    The FilterSet stays when the endpoint goes. Left behind here, its import of
+    the model would stop every filtered endpoint of the app.
+    """
+    result = await _call(
         zeeb_agents.delete_model,
         app,
         entity_name,
@@ -737,6 +742,14 @@ async def remove_entity(app: str, entity_name: str, project_root: Path | None = 
         status="removed",
         absent=True,
     )
+    if result.success:
+        filters = await _call(
+            zeeb_agents.set_filterset, app, entity_name, {}, project_root=project_root
+        )
+        if not filters.success:
+            result.warnings.append(f"The filters of {app}.{entity_name} stay: {filters.message}")
+        result.files.extend(name for name in filters.files if name not in result.files)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -941,17 +954,10 @@ async def update_resource(
             status="updated",
         )
     if spec.filters is not None:
-        parts["filters"] = await _call(
-            zeeb_agents.create_filterset,
-            app,
-            entity_name,
-            spec.filters,
-            project_root=project_root,
-            status="updated",
-        )
+        parts["filters"] = await set_filters(app, entity_name, spec.filters, project_root)
         warnings.append(
             f"FilterSet {_filterset_name(entity_name)} was written, "
-            "but binding it to an existing endpoint needs the endpoint regenerated."
+            "but binding it to an endpoint that had none needs the endpoint regenerated."
         )
 
     transitions = list(spec.add_transitions)
@@ -1016,6 +1022,44 @@ async def unexpose_resource(
         ),
     }
     return _composite(f"Unexposed {app}.{entity_name}", parts, present="removed", missing="absent")
+
+
+# ---------------------------------------------------------------------------
+# filters
+# ---------------------------------------------------------------------------
+
+
+async def set_filters(
+    app: str,
+    entity_name: str,
+    filters: dict[str, list[str]],
+    project_root: Path | None = None,
+) -> OpResult:
+    """Make the entity's FilterSet filter by exactly *filters*; none at all removes it.
+
+    ``created``, ``updated``, ``removed``, ``skipped`` when it is so already and
+    ``absent`` when there is none to remove. ``data.previous`` is what it
+    filtered by. What else is in the class stays, and the endpoint is not
+    touched: one that has the FilterSet goes on with the new filters. One that
+    code still uses is not removed: ``skipped``, and a warning names the code.
+    """
+    result = await _call(
+        zeeb_agents.set_filterset, app, entity_name, dict(filters), project_root=project_root
+    )
+    if result.error_code == "filterset_in_use":
+        return OpResult(
+            success=True,
+            message=result.message,
+            status="skipped",
+            warnings=[f"{result.message}. It stays."],
+            data=result.data,
+        )
+    if result.success:
+        action = str((result.data or {}).get("action"))
+        result.status = "updated" if action == "replaced" else action
+        if action == "skipped" and not filters:
+            result.status = "absent"
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1474,6 +1518,7 @@ async def describe_project(project_root: Path | None = None) -> OpResult:
         vocabulary=Vocabulary(
             field_types=list(NEUTRAL_FIELD_TYPES),
             permission_classes=sorted(VIEWSET_PERMISSIONS),
+            endpoint_permission_classes=sorted(VIEWSET_PERMISSIONS - ROUTE_PERMISSIONS_REFUSED),
             pagination_styles=sorted(set(PAGINATION_ALIASES)),
             oauth_providers=sorted(KNOWN_OAUTH_PROVIDERS),
             rule_logic=sorted(set(_LOGIC_PRESETS) | set(RULE_LOGIC_PRESETS)),
@@ -1515,9 +1560,12 @@ async def define_function(
             spec.name,
             body=spec.body,
             imports=list(spec.imports) or None,
+            permission=_function_permission(spec),
             if_exists="skip",
             project_root=project_root,
         )
+        if result.success and (result.data or {}).get("guard_changed"):
+            result.status = "updated"
     elif spec.kind == "hook":
         result = await _call(
             zeeb_agents.create_signal_receiver,
@@ -1546,7 +1594,7 @@ async def define_function(
 
     if not result.success or not spec.body:
         return result
-    if result.status == "skipped" or spec.kind == "hook":
+    if result.status in ("skipped", "updated") or spec.kind == "hook":
         # A hook's create only scaffolds a pass-body, so a declared body is
         # always an edit; for the rest, only a pre-existing one needs rewriting.
         edited = (

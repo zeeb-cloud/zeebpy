@@ -721,8 +721,10 @@
   "data_keys": [
    "app",
    "function_name",
+   "guard_changed",
    "method",
    "path",
+   "permission",
    "response_model",
    "wired"
   ],
@@ -761,6 +763,10 @@
    ],
    [
     "project_id",
+    true
+   ],
+   [
+    "permission",
     true
    ]
   ]
@@ -2905,6 +2911,35 @@
    ],
    [
     "value",
+    false
+   ],
+   [
+    "project_id",
+    true
+   ]
+  ]
+ },
+ "set_filterset": {
+  "data_keys": [
+   "action",
+   "app",
+   "fields",
+   "filterset",
+   "model",
+   "previous",
+   "skipped"
+  ],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "model_name",
+    false
+   ],
+   [
+    "filter_fields",
     false
    ],
    [
