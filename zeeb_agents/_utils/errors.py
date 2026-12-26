@@ -34,6 +34,7 @@ ERROR_CODES = frozenset(
         "feature_archived",
         "feature_active",
         "feature_in_use",
+        "filterset_in_use",
         "model_referenced",
         "delete_pending",
         "delete_incomplete",

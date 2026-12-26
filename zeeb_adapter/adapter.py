@@ -941,17 +941,10 @@ async def update_resource(
             status="updated",
         )
     if spec.filters is not None:
-        parts["filters"] = await _call(
-            zeeb_agents.create_filterset,
-            app,
-            entity_name,
-            spec.filters,
-            project_root=project_root,
-            status="updated",
-        )
+        parts["filters"] = await set_filters(app, entity_name, spec.filters, project_root)
         warnings.append(
             f"FilterSet {_filterset_name(entity_name)} was written, "
-            "but binding it to an existing endpoint needs the endpoint regenerated."
+            "but binding it to an endpoint that had none needs the endpoint regenerated."
         )
 
     transitions = list(spec.add_transitions)
@@ -1016,6 +1009,35 @@ async def unexpose_resource(
         ),
     }
     return _composite(f"Unexposed {app}.{entity_name}", parts, present="removed", missing="absent")
+
+
+# ---------------------------------------------------------------------------
+# filters
+# ---------------------------------------------------------------------------
+
+
+async def set_filters(
+    app: str,
+    entity_name: str,
+    filters: dict[str, list[str]],
+    project_root: Path | None = None,
+) -> OpResult:
+    """Make the entity's FilterSet filter by exactly *filters*; none at all removes it.
+
+    ``created``, ``updated``, ``removed``, ``skipped`` when it is so already and
+    ``absent`` when there is none to remove. ``data.previous`` is what it
+    filtered by. What else is in the class stays, and the endpoint is not
+    touched: one that has the FilterSet goes on with the new filters.
+    """
+    result = await _call(
+        zeeb_agents.set_filterset, app, entity_name, dict(filters), project_root=project_root
+    )
+    if result.success:
+        action = str((result.data or {}).get("action"))
+        result.status = "updated" if action == "replaced" else action
+        if action == "skipped" and not filters:
+            result.status = "absent"
+    return result
 
 
 # ---------------------------------------------------------------------------

@@ -768,7 +768,7 @@ Management command codes: `project_not_found`, `file_not_found`,
 Runner codes you will meet: `invalid_field_spec` (a relation needs a
 target; `SET_NULL` needs `null=True`), `invalid_field_type`,
 `invalid_permission`, `syntax_error` (the edit would not parse; nothing was
-written), `field_in_use`, `feature_in_use`, `model_referenced`,
+written), `field_in_use`, `feature_in_use`, `filterset_in_use`, `model_referenced`,
 `verification_failed`, `manifest_version_unsupported` (another tool owns a
 newer `.zeeb/features.json`; do not rewrite it), `delete_pending`,
 `outside_project_root`, `invalid_sql`, `query_timeout`.

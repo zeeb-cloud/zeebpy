@@ -90,7 +90,7 @@ is being solved.
 | `{prefix}search_code(pattern, glob="**/*.py")` | Search for a regex pattern across project source files. |
 | `{prefix}write_file(path, content)` | Write (or overwrite) a file in the project. |
 
-### Advanced (98)
+### Advanced (99)
 
 One tool per object. Fully supported — the feature compiler runs
 exactly these — but reach for them only when a spec cannot express
@@ -303,6 +303,7 @@ the change. Grouped by category below.
 | Tool | Description |
 |---|---|
 | `{prefix}create_filterset(app, model_name, filter_fields, if_exists="error")` | Create a ``FilterSet`` class in ``apps/<app>/filters.py``. |
+| `{prefix}set_filterset(app, model_name, filter_fields)` | Make ``<ModelName>Filter`` filter by exactly *filter_fields*: written, changed, or removed. |
 
 #### API Configuration
 

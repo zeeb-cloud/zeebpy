@@ -2913,6 +2913,35 @@
    ]
   ]
  },
+ "set_filterset": {
+  "data_keys": [
+   "action",
+   "app",
+   "fields",
+   "filterset",
+   "model",
+   "previous",
+   "skipped"
+  ],
+  "params": [
+   [
+    "app",
+    false
+   ],
+   [
+    "model_name",
+    false
+   ],
+   [
+    "filter_fields",
+    false
+   ],
+   [
+    "project_id",
+    true
+   ]
+  ]
+ },
  "set_project_resolver": {
   "data_keys": [],
   "params": [

@@ -62,7 +62,7 @@ vocabulary: `app_not_found`, `model_not_found`, `already_exists`,
 `invalid_regex`, `table_not_found`, `user_not_found`, `no_user_table`,
 `setting_not_found`, `settings_error`, `syntax_error`, `env_key_not_found`, `field_not_found`, `field_in_use`,
 `function_not_found`, `file_not_found`, `log_file_not_found`,
-`manifest_version_unsupported`, `feature_in_use`, `model_referenced`,
+`manifest_version_unsupported`, `feature_in_use`, `filterset_in_use`, `model_referenced`,
 `delete_pending`, `delete_migration_missing`, `delete_incomplete`, `verification_failed`,
 `outside_project_root`, `query_timeout`, `server_not_running`, `server_not_reachable`,
 `dependency_missing`, `permission_denied`, `no_project_root`,
@@ -1569,6 +1569,18 @@ await create_filterset("shop", "Product", {
 
 Valid lookups: `exact`, `iexact`, `contains`, `icontains`, `in`, `gt`, `gte`,
 `lt`, `lte`, `startswith`, `istartswith`, `endswith`, `iendswith`, `isnull`.
+
+### `set_filterset(app, model_name, filter_fields, project_id=None)`
+Make an existing `FilterSet` filter by exactly `filter_fields`. Only `Meta.fields`
+is written: a declared filter, a method or a remark in the class stays. One that is
+not there is created, and an empty mapping removes the class — refused with
+`filterset_in_use` while code still uses it. `previous` in the result is what it
+filtered by.
+
+```python
+await set_filterset("shop", "Product", {"status": ["exact"]})   # ?price__gte= is gone
+await set_filterset("shop", "Product", {})                      # the class is gone
+```
 
 ---
 

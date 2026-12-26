@@ -8,7 +8,7 @@ key = "zeebpy"
 display_name = "zeebpy"
 description = "A Django-style async framework: zeeb_orm, zeeb_api and zeeb_agents."
 # Port groups the adapter implements in full ("core" is mandatory).
-adapter_groups = ["core", "http_resources", "functions", "tests", "auth", "users", "config", "logs", "deploy", "data", "migrations", "rollback", "renames"]
+adapter_groups = ["core", "http_resources", "functions", "tests", "auth", "users", "config", "logs", "deploy", "data", "migrations", "rollback", "renames", "filters"]
 # The adapter module (not an object inside it).
 entry_point = "zeeb_adapter.adapter"
 # The API client a host may generate for a project on this framework.
