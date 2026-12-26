@@ -96,6 +96,27 @@ another has already changed the project.
 
 Each function's docstring states what it does.
 
+## Type checking a project
+
+`adapter.type_check_profile(project_root)` is an optional hook, not a port operation:
+a host that runs a type checker over a project calls it if the adapter has it. It
+returns a plain dict and changes no file:
+
+| Key | Meaning |
+|---|---|
+| `exclude` | directories, relative to the project, whose generated code is not worth checking (`migrations`) |
+| `packages` | import names that must resolve, or the checker's result means nothing (`zeeb_orm`, `zeeb_api`) |
+| `runtime_attributes` | sorted names zeebpy adds to the project's models at run time: `<foreign key>_id`, reverse accessors (`orders`, `order_set`) and the methods generated from permission rules (`check_read_permission`, `get_read_filter`) |
+
+No annotation can declare the attributes in the last row, so a checker reports each use
+of one as unknown although the code is right. A host drops the attribute errors on
+exactly those names. Every other error in a project's code is worth reading: a scaffolded
+project with a feature has none in pyright's basic mode
+(`tests/test_type_check_generated_project.py`).
+
+The names are read off the models, so the hook imports the project as its files are now.
+A project without models has none; one that cannot be imported raises.
+
 ## Shapes
 
 What a host asks for:

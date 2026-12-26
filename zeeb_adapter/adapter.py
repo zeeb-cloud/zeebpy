@@ -20,9 +20,11 @@ and one built by ``zeeb_agents`` come out the same.
 from __future__ import annotations
 
 import ast
+import asyncio
 import difflib
 import io
 import re
+import sys
 import tokenize
 from pathlib import Path
 from typing import Any
@@ -30,7 +32,13 @@ from typing import Any
 import zeeb_agents
 from zeeb_agents._utils.code_gen import PAGINATION_ALIASES, VIEWSET_PERMISSIONS
 from zeeb_agents._utils.errors import AgentError
-from zeeb_agents._utils.project import load_project_settings
+from zeeb_agents._utils.isolation import project_scope
+from zeeb_agents._utils.project import (
+    _is_project_module,
+    forget_loaded_project_code,
+    load_project_settings,
+    require_project_root,
+)
 from zeeb_agents.auth_scaffold import KNOWN_OAUTH_PROVIDERS
 from zeeb_agents.feature_spec import (
     _OWNERSHIP_PERMISSIONS,
@@ -1147,6 +1155,73 @@ async def check_code(paths: list[str] | None = None, project_root: Path | None =
         data = result.data or {}
         result.data = {**data, "errors": list(data.get("errors") or [])}
     return result
+
+
+async def type_check_profile(project_root: Path | None = None) -> dict[str, Any]:
+    """What a host needs to run a type checker over the project; an optional hook.
+
+    Not a port operation: it returns a plain dict and changes nothing. ``exclude`` lists
+    directories, relative to the project, whose code is generated and not worth
+    checking. ``packages`` are the import names that have to resolve for a result to
+    mean anything. ``runtime_attributes`` are the attributes zeebpy adds to the project's
+    models while it builds them, which no annotation can declare: an "unknown attribute"
+    error on one of them is not a mistake.
+
+    The names come from the models themselves, so the project is imported, as its files
+    are now. One that cannot be imported raises.
+    """
+    root = require_project_root(project_root)
+    async with project_scope(root):
+        names = await asyncio.to_thread(_runtime_attributes, root)
+    return {
+        "exclude": ["migrations"],
+        "packages": ["zeeb_orm", "zeeb_api"],
+        "runtime_attributes": names,
+    }
+
+
+def _runtime_attributes(root: Path) -> list[str]:
+    """The names building the project's models put on them, sorted.
+
+    ``<foreign key>_id``, the reverse accessor of every relation from or to one of the
+    project's models (the framework's own point at its user model), and the check and
+    filter methods generated from permission rules.
+    """
+    from zeeb_orm.exceptions import ModelRegistrationError
+    from zeeb_orm.migrations.cli import _register_models
+    from zeeb_orm.models.base import _model_registry
+    from zeeb_orm.models.relations import related_accessor_name
+
+    forget_loaded_project_code(root)
+    try:
+        _register_models(root)
+    except SystemExit as exc:
+        # Raised by the project's code; it must not end the host's process.
+        raise ModelRegistrationError(
+            f"The project's code called exit({exc.code!r}) while it was imported"
+        ) from exc
+
+    def is_the_projects(model: Any) -> bool:
+        module = model.__module__
+        return _is_project_module(module, sys.modules.get(module), root)
+
+    names: set[str | None] = set()
+    for model in list(_model_registry.values()):
+        own = is_the_projects(model)
+        if own:
+            names.update(f"{field.name}_id" for field in model._fk_fields)
+            for rule in model._permission_rules:
+                kind = rule.removesuffix("_permission")
+                names.update({f"check_{kind}_permission", f"get_{kind}_filter"})
+        relations: list[Any] = [*model._fk_fields, *model._m2m_fields]
+        for relation in relations:
+            try:
+                reaches_project = own or is_the_projects(relation.get_target_model())
+            except Exception:
+                continue  # an unresolved target gets no accessor either
+            if reaches_project:
+                names.add(related_accessor_name(relation, model))
+    return sorted(name for name in names if name)
 
 
 # ---------------------------------------------------------------------------

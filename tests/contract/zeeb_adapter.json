@@ -626,6 +626,15 @@
    ]
   ]
  },
+ "type_check_profile": {
+  "data_keys": [],
+  "params": [
+   [
+    "project_root",
+    true
+   ]
+  ]
+ },
  "unexpose_resource": {
   "data_keys": [],
   "params": [
