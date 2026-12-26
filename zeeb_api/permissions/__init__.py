@@ -12,6 +12,7 @@ from zeeb_api.permissions.base import (
     IsOwnerOrReadOnly,
     ModelPermissions,
 )
+from zeeb_api.permissions.dependency import require_permissions
 
 __all__ = [
     "BasePermission",
@@ -22,4 +23,5 @@ __all__ = [
     "IsOwner",
     "IsOwnerOrReadOnly",
     "ModelPermissions",
+    "require_permissions",
 ]

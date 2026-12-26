@@ -721,8 +721,10 @@
   "data_keys": [
    "app",
    "function_name",
+   "guard_changed",
    "method",
    "path",
+   "permission",
    "response_model",
    "wired"
   ],
@@ -761,6 +763,10 @@
    ],
    [
     "project_id",
+    true
+   ],
+   [
+    "permission",
     true
    ]
   ]

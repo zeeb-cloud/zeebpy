@@ -21,6 +21,7 @@ from zeeb_agents._utils.code_gen import (
     write_source,
 )
 from zeeb_agents._utils.errors import AgentError, close_matches
+from zeeb_agents._utils.project import require_project_root
 from zeeb_agents._utils.validation import ensure_app_exists, ensure_identifier
 
 # Lookups supported by zeeb_api.filters.FilterSet (its LOOKUP_MAP keys).
@@ -313,7 +314,7 @@ async def set_filterset(
             "filter_fields must be a dict of field name → lookups", code="invalid_input"
         )
     _check_filters(filter_fields)
-    app_path = ensure_app_exists(app, project_root)
+    app_path = ensure_app_exists(app, require_project_root(project_root))
     path = app_path / "filters.py"
     class_name = f"{model_name}Filter"
 

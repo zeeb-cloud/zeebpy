@@ -1074,7 +1074,7 @@ result = await get_project_structure(max_depth=2)
 
 ## Standalone Routes
 
-### `create_route(app, path, method, function_name, response_model=None, body=None, imports=None, if_exists='error', project_id=None)`
+### `create_route(app, path, method, function_name, response_model=None, body=None, imports=None, if_exists='error', project_id=None, permission=None)`
 Append a standalone `@router.<method>(path)` async handler to `{app}/views.py`
 **and** auto-wire it into `{app}/urls.py` so it is actually served. Unlike
 `create_viewset`, this creates a plain function — not a class-based ViewSet. The
@@ -1086,6 +1086,11 @@ handler lives on a FastAPI `router = APIRouter()` (note: `zeeb_api` exposes no
 - `body`: Handler implementation as Python source (dedented/indented for you).
   Put the real logic here — no `write_file` needed. Omit for a placeholder.
 - `imports`: Import lines the body needs (added to `views.py` if absent).
+- `permission`: The class or classes a caller must pass (`"IsAuthenticated"`,
+  `"IsAdminUser"`, a class of the app's `permissions.py`). **Without it anyone can
+  call the route.** `IsOwner`, `IsOwnerOrReadOnly` and `ModelPermissions` decide by a
+  viewset's object or model and are refused. With `if_exists="skip"`, a handler that
+  is there and guarded otherwise gets this guard; its other dependencies stay.
 
 ```python
 result = await create_route(
@@ -1097,7 +1102,8 @@ result = await create_route(
     """,
 )
 # result.data == {"app": "blog", "path": "/posts/featured", "method": "get",
-#                 "function_name": "get_featured_posts", "response_model": None, "wired": True}
+#                 "function_name": "get_featured_posts", "response_model": None,
+#                 "permission": [], "guard_changed": False, "wired": True}
 ```
 
 ## Custom Logic

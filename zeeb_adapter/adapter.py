@@ -39,6 +39,7 @@ from zeeb_agents.feature_spec import (
     _transition_action_op,
 )
 from zeeb_agents.permissions_scaffold import _LOGIC_PRESETS
+from zeeb_agents.routes import ROUTE_PERMISSIONS_REFUSED
 from zeeb_orm.scaffold.naming import pluralize
 
 from .shapes import (
@@ -1514,6 +1515,7 @@ async def describe_project(project_root: Path | None = None) -> OpResult:
         vocabulary=Vocabulary(
             field_types=list(NEUTRAL_FIELD_TYPES),
             permission_classes=sorted(VIEWSET_PERMISSIONS),
+            endpoint_permission_classes=sorted(VIEWSET_PERMISSIONS - ROUTE_PERMISSIONS_REFUSED),
             pagination_styles=sorted(set(PAGINATION_ALIASES)),
             oauth_providers=sorted(KNOWN_OAUTH_PROVIDERS),
             rule_logic=sorted(set(_LOGIC_PRESETS) | set(RULE_LOGIC_PRESETS)),
@@ -1555,9 +1557,12 @@ async def define_function(
             spec.name,
             body=spec.body,
             imports=list(spec.imports) or None,
+            permission=_function_permission(spec),
             if_exists="skip",
             project_root=project_root,
         )
+        if result.success and (result.data or {}).get("guard_changed"):
+            result.status = "updated"
     elif spec.kind == "hook":
         result = await _call(
             zeeb_agents.create_signal_receiver,
@@ -1586,7 +1591,7 @@ async def define_function(
 
     if not result.success or not spec.body:
         return result
-    if result.status == "skipped" or spec.kind == "hook":
+    if result.status in ("skipped", "updated") or spec.kind == "hook":
         # A hook's create only scaffolds a pass-body, so a declared body is
         # always an edit; for the rest, only a pre-existing one needs rewriting.
         edited = (

@@ -164,7 +164,7 @@ _OP_OPTIONAL: dict[str, tuple[str, ...]] = {
     ),
     "create_model": ("meta",),
     "create_permission_class": ("logic",),
-    "create_route": ("body", "imports"),
+    "create_route": ("body", "imports", "permission"),
     "create_serializer": ("fields", "read_only_fields"),
     "create_task": ("schedule",),
     "create_user_model": ("extra_fields", "model_name"),
@@ -773,6 +773,20 @@ def _validate_functions(
                     suggestions=close_matches(str(actor), sorted(ACTOR_PERMISSION_MAP)),
                 )
             )
+        from zeeb_agents.routes import ROUTE_PERMISSIONS_REFUSED
+
+        guard = _function_permission(function)
+        if kind == "endpoint" and guard in ROUTE_PERMISSIONS_REFUSED:
+            said = "permission" if function.get("permission") else "actor"
+            problems.append(
+                _problem(
+                    f"{path}.{said}",
+                    "invalid_permission",
+                    f"{guard} decides by a viewset's object or model, and an endpoint function "
+                    "has neither. Name another, or make it an action of an entity",
+                    suggestions=["IsAuthenticated", "IsAdminUser"],
+                )
+            )
 
 
 def _function_permission(function: dict) -> str | None:
@@ -820,6 +834,7 @@ def _function_op(function: dict, app: str, default_entity: str | None) -> dict:
             "function_name": name,
             "body": body,
             "imports": function.get("imports"),
+            "permission": _function_permission(function),
         }
     if kind == "hook":
         return {
@@ -2837,6 +2852,7 @@ async def execute_plan(
                 result = await create_route(
                     op["app"], op["path"], op["method"], op["function_name"],
                     body=op.get("body"), imports=op.get("imports"),
+                    permission=op.get("permission"),
                     if_exists="skip", project_id=project_root,
                 )
             elif kind == "create_signal_receiver":

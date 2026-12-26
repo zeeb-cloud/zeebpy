@@ -59,14 +59,15 @@ default their `entity` to the one they sit in).
 | `kind` | becomes | keys |
 |---|---|---|
 | `action` | a routed method on the entity's endpoint (`{prefix}add_viewset_action`) | `entity`, `detail`, `methods`, `body`, `actor`/`permission`, `imports`, `request_schema`, `response_schema` |
-| `endpoint` | a standalone route (`{prefix}create_route`) | `path` (must start with `/`), `method`, `body`, `imports` |
+| `endpoint` | a standalone route (`{prefix}create_route`) | `path` (must start with `/`), `method`, `body`, `actor`/`permission`, `imports` |
 | `hook` | a model lifecycle receiver (`{prefix}create_signal_receiver`) | `entity`, `trigger` — `pre_save`, `post_save`, `pre_delete`, `post_delete` |
 | `task` | a background task (`{prefix}create_task`) | `schedule` |
 | `rule` | a permission class (`{prefix}create_permission_class`) | `logic` — `deny_all`, `allow_all`, `owner_only`, `staff_only`, `authenticated`; the `name` is a class name |
 
 `actor` (`anyone` / `authenticated` / `owner` / `admin`) or an explicit
 `permission` class gates an action; omitting both inherits the endpoint's
-permission. Actions and workflow transitions become methods on the same
+permission. They gate an `endpoint` function too, except `owner`: a route has no
+object to own. **Without one, anyone can call it.** Actions and workflow transitions become methods on the same
 endpoint, so their names share one namespace — a collision is rejected at
 compile time rather than silently overwriting the state machine.
 
@@ -454,6 +455,9 @@ wrapper yourself. Put the logic in `body=` and declare any imports it needs in
     """,
 )
 ```
+
+Anyone can call it, unless `permission=` names the class a caller must pass
+(`"IsAuthenticated"`, `"IsAdminUser"`, one of the app's `permissions.py`).
 
 The handler always receives a typed `request: Request`. `{name}` segments in the
 path become typed handler params (e.g. `/orders/{order_id}` →
