@@ -26,12 +26,12 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from fastapi import Request
 
 from zeeb_api.permissions import BasePermission
 
-if False:  # TYPE_CHECKING
+if TYPE_CHECKING:
     from zeeb_api.viewsets.base import ViewSet
 '''
 

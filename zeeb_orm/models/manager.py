@@ -5,10 +5,26 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 if TYPE_CHECKING:
+    from typing import Self
+
     from zeeb_orm.models.base import Model
     from zeeb_orm.query.queryset import QuerySet
 
 ModelT = TypeVar("ModelT", bound="Model")
+
+
+if TYPE_CHECKING:
+
+    class DefaultManager:
+        """What ``Model.objects`` is to a type checker when a model declares no manager.
+
+        The annotation sits on the metaclass, so that ``Order.objects`` is a
+        ``Manager[Order]`` while ``objects = PublishedManager()`` in a model keeps
+        its own type: a class variable annotated on ``Model`` would impose its type
+        on the redefinition, and the manager's own methods would be unknown.
+        """
+
+        def __get__(self, obj: type[ModelT], objtype: Any = None) -> Manager[ModelT]: ...
 
 
 class Manager(Generic[ModelT]):
@@ -35,7 +51,7 @@ class Manager(Generic[ModelT]):
     @classmethod
     def from_queryset(
         cls, queryset_class: type, class_name: str | None = None
-    ) -> type[Manager[Any]]:
+    ) -> Any:
         """Build a Manager subclass exposing ``queryset_class``'s methods.
 
         Every public (non-underscore) method of ``queryset_class`` that is
@@ -102,9 +118,7 @@ class Manager(Generic[ModelT]):
     def __set_name__(self, owner: type, name: str) -> None:
         self._name = name
 
-    def __get__(
-        self, obj: ModelT | None, objtype: type[ModelT] | None = None
-    ) -> Manager[ModelT]:
+    def __get__(self, obj: Any, objtype: type[Any] | None = None) -> Self:
         """Descriptor protocol - returns manager bound to model class."""
         if objtype is None:
             raise AttributeError("Manager is not accessible via model instances")

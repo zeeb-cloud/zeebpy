@@ -113,6 +113,11 @@ class ViewSet(metaclass=ViewSetMeta):
     # None means "use settings.DEFAULT_THROTTLE_CLASSES"; [] disables throttling.
     throttle_classes: ClassVar[list[type[BaseThrottle]] | None] = None
 
+    #: The request being served, set by the router before an action or hook runs.
+    #: ``Any`` and not ``Request | None``: it is ``None`` only on a viewset built
+    #: without one, and every use in an action would have to rule that out.
+    request: Any
+
     def __init__(self, request: Request | None = None, **kwargs: Any) -> None:
         self.request = request
         self.kwargs = kwargs
@@ -255,11 +260,12 @@ class ViewSet(metaclass=ViewSetMeta):
             retry_after = math.ceil(max(throttle_durations)) if throttle_durations else None
             raise RateLimitException(retry_after=retry_after)
 
-    def get_action_request_body(self) -> dict[str, Any] | None:
+    def get_action_request_body(self) -> Any:
         """
-        Get the validated request body for the current action.
+        Get the validated request body for the current action, as a dict.
 
-        Returns None if no request body was provided or validated.
+        Returns None if no request body was provided or validated. The annotation
+        is ``Any`` because an action that declares a request schema always has one.
         """
         return getattr(self, "_request_body", None)
 

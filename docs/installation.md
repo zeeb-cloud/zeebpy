@@ -170,7 +170,8 @@ pip install "zeebpy[dev] @ git+https://github.com/zeeb-cloud/zeebpy.git"
 This includes:
 - `pytest` and `pytest-asyncio` for testing
 - `black` and `ruff` for formatting/linting
-- `mypy` for type checking
+- `mypy` for type checking the framework, and `pyright` for the test that checks a
+  generated project the way its author would
 
 ## Docker Setup
 
