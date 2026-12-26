@@ -728,8 +728,12 @@ async def remove_field(
 
 
 async def remove_entity(app: str, entity_name: str, project_root: Path | None = None) -> OpResult:
-    """Delete the entity's model; one already gone is ``absent``."""
-    return await _call(
+    """Delete the entity's model and its FilterSet; an entity already gone is ``absent``.
+
+    The FilterSet stays when the endpoint goes. Left behind here, its import of
+    the model would stop every filtered endpoint of the app.
+    """
+    result = await _call(
         zeeb_agents.delete_model,
         app,
         entity_name,
@@ -737,6 +741,11 @@ async def remove_entity(app: str, entity_name: str, project_root: Path | None = 
         status="removed",
         absent=True,
     )
+    if result.success:
+        filters = await set_filters(app, entity_name, {}, project_root)
+        result.warnings.extend(filters.warnings if filters.success else [filters.message])
+        result.files.extend(name for name in filters.files if name not in result.files)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1027,11 +1036,20 @@ async def set_filters(
     ``created``, ``updated``, ``removed``, ``skipped`` when it is so already and
     ``absent`` when there is none to remove. ``data.previous`` is what it
     filtered by. What else is in the class stays, and the endpoint is not
-    touched: one that has the FilterSet goes on with the new filters.
+    touched: one that has the FilterSet goes on with the new filters. One that
+    code still uses is not removed: ``skipped``, and a warning names the code.
     """
     result = await _call(
         zeeb_agents.set_filterset, app, entity_name, dict(filters), project_root=project_root
     )
+    if result.error_code == "filterset_in_use":
+        return OpResult(
+            success=True,
+            message=result.message,
+            status="skipped",
+            warnings=[f"{result.message}. It stays."],
+            data=result.data,
+        )
     if result.success:
         action = str((result.data or {}).get("action"))
         result.status = "updated" if action == "replaced" else action

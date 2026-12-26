@@ -114,8 +114,8 @@ def _let_go(app_path: Path, class_name: str) -> None:
         )
         if _uses(source, class_name, app=app_path.name, own=own):
             raise AgentError(
-                f"'{class_name}' is still used in {path.relative_to(app_path.parent.parent)}; "
-                "take it out there first",
+                f"'{class_name}' is not removed: "
+                f"{path.relative_to(app_path.parent.parent)} still uses it",
                 code="filterset_in_use",
                 filterset=class_name,
             )

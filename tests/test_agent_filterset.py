@@ -88,9 +88,11 @@ async def test_one_that_an_endpoint_uses_is_not_taken_away(project):
     resource = {"filters": {"title": ["exact"]}}
     assert (await adapter.expose_resource("blog", "Post", resource, project_root=project)).success
     before = _filters(project)
-    refused = await _set(project, {})
-    assert not refused.success and refused.error_code == "filterset_in_use"
-    assert "apps/blog/views.py" in refused.message and _filters(project) == before
+    kept = await _set(project, {})
+    assert kept.success and kept.status == "skipped"
+    assert "apps/blog/views.py" in kept.warnings[0] and _filters(project) == before
+    refused = await agents.set_filterset("blog", "Post", {}, project_id=project)
+    assert not refused.success and refused.data["error_code"] == "filterset_in_use"
 
     assert (await adapter.unexpose_resource("blog", "Post", project_root=project)).success
     assert (await _set(project, {})).status == "removed"
@@ -103,8 +105,8 @@ async def test_another_app_s_own_of_the_same_name_is_no_use_of_it_and_an_import_
     await _set(project, {"title": ["exact"]}, app="news")
     other = project / "apps" / "news" / "signals_of_ours.py"
     other.write_text("from apps.blog.filters import PostFilter as Theirs\n")
-    refused = await _set(project, {})
-    assert refused.error_code == "filterset_in_use" and "signals_of_ours.py" in refused.message
+    kept = await _set(project, {})
+    assert kept.status == "skipped" and "signals_of_ours.py" in kept.warnings[0]
     other.unlink()
     assert (await _set(project, {})).status == "removed"
     assert "class PostFilter" in _filters(project, "news")
@@ -155,3 +157,17 @@ async def test_any_order_of_changes_ends_as_the_last_one_says(project, seed):
             exec(compile(source, module, "exec"), namespace)  # noqa: S102
             found = namespace.get("PostFilter")
             assert (found.Meta.fields if found else {}) == wanted
+
+
+async def test_an_entity_that_goes_takes_its_filters_along(project):
+    """Left behind, their import of the model stops every filtered endpoint of the app."""
+    other = {**POST, "name": "Comment"}
+    assert (await adapter.define_entity("blog", other, project_root=project)).success
+    for name in ("Post", "Comment"):
+        resource = {"filters": {"title": ["exact"]}}
+        assert (await adapter.expose_resource("blog", name, resource, project_root=project)).success
+    assert (await adapter.unexpose_resource("blog", "Post", project_root=project)).success
+    assert (await adapter.remove_entity("blog", "Post", project_root=project)).success
+    source = _filters(project)
+    assert "Post" not in source and "class CommentFilter" in source
+    assert "from .models import Comment" in source
