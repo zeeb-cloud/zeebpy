@@ -84,6 +84,34 @@ async def test_a_foreign_key_names_its_id_and_its_reverse_accessor(project: Path
     assert {p: p.read_bytes() for p in project.rglob("*.py")} == before
 
 
+async def test_one_to_one_fields_and_relations_between_apps_are_named(project: Path):
+    _models(project, RELATED.format(related_name=', related_name="orders"'))
+    created = await adapter.create_app("billing", project_root=project)
+    assert created.success, created.message
+    (project / "apps" / "billing" / "models.py").write_text(
+        '''"""Billing models."""
+
+from zeeb_orm import Model, fields
+
+from apps.shop.models import Customer, Order
+
+
+class Account(Model):
+    owner = fields.OneToOneField(Customer, on_delete="CASCADE", related_name="account")
+
+
+class Receipt(Model):
+    order = fields.OneToOneField(Order, on_delete="CASCADE")
+    payer = fields.ForeignKey(Customer, on_delete="CASCADE", related_name="receipts")
+''',
+        encoding="utf-8",
+    )
+
+    billing = {"owner_id", "account", "order_id", "receipt_set", "payer_id", "receipts"}
+    shop = {"customer_id", "orders", "parent_id", "tagged_orders"}
+    assert await _names(project) - USER_ACCESSORS == billing | shop
+
+
 async def test_without_a_related_name_the_accessor_is_the_default_one(project: Path):
     _models(project, RELATED.format(related_name=""))
 

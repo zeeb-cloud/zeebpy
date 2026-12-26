@@ -166,8 +166,13 @@ class PinnedManager(Manager):
         return self.filter(title=title)
 
 
+def next_position() -> int:
+    return 1
+
+
 class Note(Model):
     title = fields.CharField(max_length=80)
+    position = fields.IntegerField(default=next_position)
     pinned = fields.BooleanField(default=False)
     settings = fields.JSONField(default=dict)
     written_on = fields.DateField(default=datetime.date.today)
