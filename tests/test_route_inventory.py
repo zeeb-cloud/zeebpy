@@ -10,10 +10,7 @@ in fact correct.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
-
-import pytest
 
 import zeeb_agents as agents
 from zeeb_agents.schema import _scan_routes
@@ -30,26 +27,6 @@ SPEC = {
         }
     ],
 }
-
-
-@pytest.fixture(autouse=True)
-def _isolate_global_state():
-    """Snapshot/restore the process-global ORM registry and ``apps.*`` imports."""
-    from zeeb_orm.models.base import _model_registry, metadata
-
-    registry_before = dict(_model_registry)
-    tables_before = set(metadata.tables)
-    modules_before = set(sys.modules)
-    path_before = list(sys.path)
-    yield
-    _model_registry.clear()
-    _model_registry.update(registry_before)
-    for name in set(metadata.tables) - tables_before:
-        metadata.remove(metadata.tables[name])
-    for name in set(sys.modules) - modules_before:
-        if name == "apps" or name.startswith("apps.") or name == "settings":
-            del sys.modules[name]
-    sys.path[:] = path_before
 
 
 def _prefixes(routes: list[dict]) -> list[str]:
