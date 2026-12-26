@@ -65,6 +65,10 @@ dev = [
     "python-multipart>=0.0.9",
     "uv>=0.9.0",
     "pip-audit>=2.9.0",
+    # The type check of a generated project (tests/test_type_check_generated_project.py):
+    # pyright runs on the Node the second package carries, so nothing is downloaded.
+    "pyright>=1.1.414",
+    "nodejs-wheel-binaries>=24.19.0",
 ]
 
 [project.scripts]

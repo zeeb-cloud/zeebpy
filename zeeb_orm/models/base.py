@@ -35,11 +35,12 @@ from zeeb_orm.models.relations import (  # noqa: F401
 from zeeb_orm.models.sa_builder import (  # noqa: F401
     build_sa_model,
     build_table,
-    metadata,
     to_sa_instance,
 )
+from zeeb_orm.models.sa_builder import metadata as metadata
 
 if TYPE_CHECKING:
+    from zeeb_orm.models.manager import DefaultManager
     from zeeb_orm.permissions.rules import Rule
 
 #: Global model registry for resolving string references, keyed by the
@@ -168,6 +169,9 @@ class ModelBase(type):
     - SQLAlchemy model generation
     - Manager setup
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[DefaultManager]
 
     def __new__(
         mcs, name: str, bases: tuple[type, ...], namespace: dict[str, Any], **kwargs: Any
@@ -353,7 +357,10 @@ class Model(metaclass=ModelBase):
     DoesNotExist: ClassVar[type[DoesNotExist]] = DoesNotExist
     MultipleObjectsReturned: ClassVar[type[MultipleObjectsReturned]] = MultipleObjectsReturned
 
-    objects: ClassVar[Manager[Model]]
+    if TYPE_CHECKING:
+        # The automatic primary key. Declared for type checkers only: the metaclass
+        # adds the field to models that define no key of their own.
+        id: Any
 
     class Meta:
         abstract = True

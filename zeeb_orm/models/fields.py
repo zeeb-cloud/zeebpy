@@ -85,7 +85,7 @@ class Field(Generic[T]):
         *,
         null: bool = False,
         blank: bool = False,
-        default: T | None = None,
+        default: T | Callable[[], T] | None = None,
         primary_key: bool = False,
         unique: bool = False,
         index: bool = False,
@@ -129,7 +129,8 @@ class Field(Generic[T]):
             return self
         return getattr(obj, f"_field_{self.name}", self.default)  # type: ignore
 
-    def __set__(self, obj: object, value: T) -> None:
+    def __set__(self, obj: object, value: T | None) -> None:
+        # ``None`` for every field: whether one is nullable is not part of its type.
         setattr(obj, f"_field_{self.name}", value)
         _mark_loaded(obj, self.name)
 
@@ -442,8 +443,8 @@ class DateTimeField(Field[datetime.datetime]):
         return DateTime(timezone=self.timezone)
 
 
-class JSONField(Field[dict[str, Any] | list[Any]]):
-    """JSON field."""
+class JSONField(Field[Any]):
+    """JSON field: a ``dict`` or ``list``, typed ``Any`` as only the project knows which."""
 
     _column_type = JSON
     _python_type = dict
