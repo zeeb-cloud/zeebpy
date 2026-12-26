@@ -743,8 +743,11 @@ async def remove_entity(app: str, entity_name: str, project_root: Path | None = 
         absent=True,
     )
     if result.success:
-        filters = await set_filters(app, entity_name, {}, project_root)
-        result.warnings.extend(filters.warnings if filters.success else [filters.message])
+        filters = await _call(
+            zeeb_agents.set_filterset, app, entity_name, {}, project_root=project_root
+        )
+        if not filters.success:
+            result.warnings.append(f"The filters of {app}.{entity_name} stay: {filters.message}")
         result.files.extend(name for name in filters.files if name not in result.files)
     return result
 
