@@ -18,7 +18,6 @@ Covers:
 
 from __future__ import annotations
 
-import sys
 import textwrap
 from pathlib import Path
 
@@ -28,7 +27,7 @@ import zeeb_agents as agents
 from zeeb_orm import Model, fields
 from zeeb_orm.exceptions import ModelRegistrationError
 from zeeb_orm.migrations.cli import _register_models
-from zeeb_orm.models.base import _model_registry, metadata, resolve_model_ref
+from zeeb_orm.models.base import metadata, resolve_model_ref
 
 # ---------------------------------------------------------------------------
 # Test models (module-level, unique names to avoid registry collisions)
@@ -92,35 +91,6 @@ class DottedRefNode(Model):
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture(autouse=True)
-def _isolate_global_state():
-    """Snapshot/restore registry, metadata and project-module imports.
-
-    Integration tests import ``apps.*`` packages from scaffolded tmp
-    projects and register their models globally; without cleanup they leak
-    into other tests (the registry is flat and metadata is shared).
-    """
-    registry_before = dict(_model_registry)
-    tables_before = set(metadata.tables)
-    modules_before = set(sys.modules)
-    path_before = list(sys.path)
-    yield
-    for name in set(_model_registry) - set(registry_before):
-        del _model_registry[name]
-    for name in set(metadata.tables) - tables_before:
-        metadata.remove(metadata.tables[name])
-    for name in set(sys.modules) - modules_before:
-        if name == "apps" or name.startswith("apps.") or name == "settings":
-            del sys.modules[name]
-    sys.path[:] = path_before
-    try:
-        from zeeb_api.auth.backends import set_project_root
-
-        set_project_root(None)
-    except ImportError:
-        pass
 
 
 # ---------------------------------------------------------------------------

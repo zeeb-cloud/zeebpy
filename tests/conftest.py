@@ -84,12 +84,26 @@ def _isolate_global_state():
         # Fully restore the registry rather than deleting new keys: scaffolded
         # models reuse common names (User, Post, …) and *overwrite* entries a
         # delete-only cleanup would leave broken.
+        unregistered = {
+            model.__module__
+            for key, model in _model_registry.items()
+            if registry_before.get(key) is not model
+        }
         _model_registry.clear()
         _model_registry.update(registry_before)
         for name in set(metadata.tables) - tables_before:
             metadata.remove(metadata.tables[name])
         for name in set(sys.modules) - modules_before:
-            if name == "apps" or name.startswith("apps.") or name == "settings":
+            # A framework module that registers a table when it is imported (the
+            # OAuth identities) goes with that table: left loaded, the next
+            # project's import of it would register nothing, and its second
+            # migration would delete what its first one made.
+            if (
+                name == "apps"
+                or name.startswith("apps.")
+                or name == "settings"
+                or name in unregistered
+            ):
                 del sys.modules[name]
         sys.path[:] = path_before
 

@@ -9,7 +9,6 @@ envelope.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
@@ -33,30 +32,6 @@ SPEC = {
         {"name": "Category", "fields": [{"name": "name", "type": "string"}]},
     ],
 }
-
-
-@pytest.fixture(autouse=True)
-def _isolate_global_state():
-    """Snapshot/restore zeeb_orm's process-global registry and ``apps.*`` imports.
-
-    Mirrors the fixture in ``test_agent_seamless.py`` — migration-running
-    intent calls import scaffolded models into the flat global registry.
-    """
-    from zeeb_orm.models.base import _model_registry, metadata
-
-    registry_before = dict(_model_registry)
-    tables_before = set(metadata.tables)
-    modules_before = set(sys.modules)
-    path_before = list(sys.path)
-    yield
-    _model_registry.clear()
-    _model_registry.update(registry_before)
-    for name in set(metadata.tables) - tables_before:
-        metadata.remove(metadata.tables[name])
-    for name in set(sys.modules) - modules_before:
-        if name == "apps" or name.startswith("apps.") or name == "settings":
-            del sys.modules[name]
-    sys.path[:] = path_before
 
 
 @pytest.fixture
