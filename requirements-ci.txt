@@ -61,7 +61,7 @@ email-validator==2.4.0
     # via pydantic
 execnet==2.1.2
     # via pytest-xdist
-fastapi==0.168.4
+fastapi==0.168.5
     # via zeebpy (pyproject.toml)
 filelock==4.7.0
     # via cachecontrol
@@ -192,7 +192,7 @@ pytest-xdist==3.9.0
     # via zeebpy (pyproject.toml)
 python-dateutil==4.0.0
     # via openfga-sdk
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via uvicorn
 python-multipart==0.0.37
     # via zeebpy (pyproject.toml)
