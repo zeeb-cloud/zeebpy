@@ -2,7 +2,7 @@
 zeebpy[all] @ git+https://github.com/zeeb-cloud/zeebpy.git
 
 # FastAPI
-fastapi>=0.168.4
+fastapi>=0.168.5
 uvicorn[standard]>=0.58.0
 
 # Development
